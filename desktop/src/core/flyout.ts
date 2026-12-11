@@ -5,6 +5,18 @@ export interface Rect {
   height: number;
 }
 
+/**
+ * How soon after the flyout hid on losing focus a tray click still counts as closing it. On Windows,
+ * clicking the tray icon takes focus from the flyout before the click arrives, so without this the
+ * click would find the flyout hidden and open it again.
+ */
+export const blurCloseWindowMs = 400;
+
+/** Whether a click on the tray icon opens the flyout; otherwise it closes it. */
+export function trayClickOpens(visible: boolean, blurHiddenAt: number, now: number): boolean {
+  return !visible && now - blurHiddenAt > blurCloseWindowMs;
+}
+
 /** Gap between the flyout and the taskbar or screen edge, in screen points. */
 export const flyoutMargin = 12;
 

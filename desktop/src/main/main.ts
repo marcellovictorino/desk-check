@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, protocol, screen, session, Tray } from "electron";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { flyoutPosition } from "../core/flyout.ts";
+import { flyoutPosition, trayClickOpens } from "../core/flyout.ts";
 import { contentPolicy, isAllowedRequest, panelOrigin } from "./lockdown.ts";
 
 // The panel and everything it loads come from the app's own files through this scheme, so the
@@ -18,6 +18,8 @@ const root = path.join(__dirname, "renderer");
 let panel: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
+/** When the flyout last hid because it lost focus, in milliseconds since the epoch. */
+let blurHiddenAt = 0;
 
 const mime: Record<string, string> = {
   ".html": "text/html",
@@ -100,7 +102,10 @@ function createPanel(): BrowserWindow {
   url.searchParams.set("platform", process.platform);
   void win.loadURL(url.toString());
   if (useTray) {
-    win.on("blur", () => win.hide());
+    win.on("blur", () => {
+      blurHiddenAt = Date.now();
+      win.hide();
+    });
     // Alt+F4 closes the focused flyout; the tray still needs it, so it only hides until Desk Check quits.
     win.on("close", (event) => {
       if (quitting) return;
@@ -125,8 +130,9 @@ function showFlyout(): void {
 }
 
 function toggleFlyout(): void {
-  if (panel?.isVisible()) panel.hide();
-  else showFlyout();
+  if (!panel) return;
+  if (trayClickOpens(panel.isVisible(), blurHiddenAt, Date.now())) showFlyout();
+  else panel.hide();
 }
 
 function createTray(): Tray {
