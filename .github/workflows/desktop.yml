@@ -60,8 +60,9 @@ jobs:
           Stop-Process -Id $app.Id -Force
           Get-Process -Name "Desk Check" -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Keep the installer
-        # A pull request from a fork runs code nobody here has reviewed; its installer is never kept,
-        # so no one can download and run it. People install from runs of the desktop branch.
+        # A fork's pull request runs code nobody here has reviewed, so this workflow keeps no installer
+        # from it. That run uses the fork's copy of this file, which can drop this condition, so it is
+        # no guard: the guard is installing only from runs of the desktop branch, as the README says.
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v7
         with:
