@@ -95,6 +95,10 @@ command line tools, an incremental build can sometimes fail with "plugin for mod
 not found"; run the command again, or pass
 `-Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing`. `scripts/check.sh` does both.
 
+A Windows and Linux prototype lives in [`desktop/`](desktop/README.md). It shares its maths test
+numbers with the Swift tests through `Tests/shared/maths-cases.json`, so a change to the maths in
+`Sources/DeskCheckCore` needs the same change there.
+
 ## Contributing
 
 Bug reports, ideas and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
