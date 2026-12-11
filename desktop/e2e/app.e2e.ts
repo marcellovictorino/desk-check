@@ -67,11 +67,13 @@ test("Check desk runs the camera and the bundled eye finder, then says no face w
     w.statuses = [];
     w.tracks = [];
     const status = document.querySelector("#status")!;
-    new MutationObserver(() => w.statuses.push(status.textContent ?? "")).observe(status, {
-      childList: true,
-      characterData: true,
-      subtree: true,
-    });
+    // Each change replaces the status's text node. Read the node each record added, not the status
+    // when the callback runs: under load one callback can carry several changes.
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) w.statuses.push(node.textContent ?? "");
+      }
+    }).observe(status, { childList: true });
     const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = async (constraints) => {
       const stream = await getUserMedia(constraints);
@@ -89,9 +91,11 @@ test("Check desk runs the camera and the bundled eye finder, then says no face w
     return { statuses: w.statuses, tracks: w.tracks.map((t) => `${t.kind} ${t.readyState}`) };
   });
   // Starting, then the camera named once frames arrive, then the answer with the camera off.
-  assert.equal(seen.statuses[0], "Starting the camera…");
-  assert.match(seen.statuses[1] ?? "", /^Camera on: .+\. Look at the screen…$/);
-  assert.equal(seen.statuses.at(-1), noFace);
+  const shown = JSON.stringify(seen.statuses);
+  assert.equal(seen.statuses.length, 3, shown);
+  assert.equal(seen.statuses[0], "Starting the camera…", shown);
+  assert.match(seen.statuses[1] ?? "", /^Camera on: .+\. Look at the screen…$/, shown);
+  assert.equal(seen.statuses[2], noFace, shown);
   // The eye finder looked at frames and found no face, and the camera is really closed.
   const analysed = Number(logs.map((l) => /^check analysed=(\d+) samples=0$/.exec(l)?.[1]).find(Boolean) ?? 0);
   assert.ok(analysed > 0, `the eye finder looked at ${analysed} frames`);
