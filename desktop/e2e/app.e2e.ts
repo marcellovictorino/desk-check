@@ -59,13 +59,13 @@ test("on Windows the panel is a flyout beside the tray, elsewhere a window", asy
 });
 
 test("Check desk runs the camera and the bundled eye finder, then says no face was found", async () => {
-  // Watches from outside the app's code: every status shown, every camera track handed out, and
-  // every video frame the panel is called back for (it analyses each one after the first ten).
+  // Watches every status shown and every camera track handed out, and reads the panel's log line.
+  const logs: string[] = [];
+  page.on("console", (m) => logs.push(m.text()));
   await page.evaluate(() => {
-    const w = window as unknown as { statuses: string[]; tracks: MediaStreamTrack[]; frames: number };
+    const w = window as unknown as { statuses: string[]; tracks: MediaStreamTrack[] };
     w.statuses = [];
     w.tracks = [];
-    w.frames = 0;
     const status = document.querySelector("#status")!;
     new MutationObserver(() => w.statuses.push(status.textContent ?? "")).observe(status, {
       childList: true,
@@ -78,13 +78,6 @@ test("Check desk runs the camera and the bundled eye finder, then says no face w
       w.tracks.push(...stream.getTracks());
       return stream;
     };
-    const request = HTMLVideoElement.prototype.requestVideoFrameCallback;
-    HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
-      return request.call(this, (now, meta) => {
-        w.frames += 1;
-        callback(now, meta);
-      });
-    };
   });
   await page.click("#check");
   assert.equal(await page.isEnabled("#check"), false);
@@ -92,16 +85,16 @@ test("Check desk runs the camera and the bundled eye finder, then says no face w
     timeout: 60_000,
   });
   const seen = await page.evaluate(() => {
-    const w = window as unknown as { statuses: string[]; tracks: MediaStreamTrack[]; frames: number };
-    return { statuses: w.statuses, frames: w.frames, tracks: w.tracks.map((t) => `${t.kind} ${t.readyState}`) };
+    const w = window as unknown as { statuses: string[]; tracks: MediaStreamTrack[] };
+    return { statuses: w.statuses, tracks: w.tracks.map((t) => `${t.kind} ${t.readyState}`) };
   });
   // Starting, then the camera named once frames arrive, then the answer with the camera off.
   assert.equal(seen.statuses[0], "Starting the camera…");
   assert.match(seen.statuses[1] ?? "", /^Camera on: .+\. Look at the screen…$/);
   assert.equal(seen.statuses.at(-1), noFace);
-  // Frames past the first ten reached the eye finder, and the camera is really closed.
-  assert.ok(seen.frames > 10, `only ${seen.frames} frames`);
-  assert.ok(seen.tracks.length > 0);
+  // The eye finder looked at frames and found no face, and the camera is really closed.
+  const analysed = Number(logs.map((l) => /^check analysed=(\d+) samples=0$/.exec(l)?.[1]).find(Boolean) ?? 0);
+  assert.ok(analysed > 0, `the eye finder looked at ${analysed} frames`);
   assert.deepEqual(new Set(seen.tracks), new Set(["video ended"]));
   assert.equal(await page.isEnabled("#check"), true);
   assert.equal(await page.locator("#result .tile").count(), 0);

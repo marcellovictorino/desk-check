@@ -10,6 +10,8 @@ export const timeoutMs = 8000;
 
 export interface SampleResult {
   cameraName: string;
+  /** Frames the eye finder looked at, with or without a face. */
+  analysed: number;
   samples: EyePoints[];
 }
 
@@ -83,6 +85,7 @@ export async function sample(onCameraOn: (name: string) => void): Promise<Sample
   video.playsInline = true;
   video.srcObject = stream;
   const samples: EyePoints[] = [];
+  let analysed = 0;
   try {
     await video.play();
     onCameraOn(track.label || "the webcam");
@@ -95,6 +98,7 @@ export async function sample(onCameraOn: (name: string) => void): Promise<Sample
         if (seen > framesToSkip && video.currentTime !== lastTime) {
           lastTime = video.currentTime;
           const result = landmarker.detectForVideo(video, now);
+          analysed += 1;
           const face = result.faceLandmarks[0];
           const pose = result.facialTransformationMatrixes?.[0]?.data;
           const eyes = face ? eyesFromLandmarks(face, video.videoWidth, video.videoHeight, pose) : null;
@@ -113,5 +117,5 @@ export async function sample(onCameraOn: (name: string) => void): Promise<Sample
     stream.getTracks().forEach((t) => t.stop());
     video.srcObject = null;
   }
-  return { cameraName: track.label || "the webcam", samples };
+  return { cameraName: track.label || "the webcam", analysed, samples };
 }

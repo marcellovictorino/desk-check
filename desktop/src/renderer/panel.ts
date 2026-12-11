@@ -67,6 +67,8 @@ async function check(): Promise<void> {
     clearResult();
     const readings = run.samples.map((eyes) => reading(eyes, camera, setup)).filter((r) => r !== null);
     const median = medianReading(readings);
+    // Like the Mac app's log, so a run can be read back without looking at the panel.
+    console.info(`check analysed=${run.analysed} samples=${readings.length}`);
     if (!median) {
       show(text.noFace);
       return;
@@ -81,7 +83,7 @@ async function check(): Promise<void> {
     note.hidden = false;
     // The same line the Mac app writes to its log, so the two can be compared for one sitting.
     console.info(
-      `check samples=${readings.length} distance=${median.distanceCm.toFixed(1)} ` +
+      `check distance=${median.distanceCm.toFixed(1)} ` +
         `eyeAboveTop=${median.eyeAboveScreenTopCm.toFixed(1)} eyeHeight=${median.eyeHeightAboveDeskCm.toFixed(1)}`,
     );
     show(text.checked(advice.every((a) => a.status !== "adjust"), run.cameraName));
