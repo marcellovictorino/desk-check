@@ -44,18 +44,20 @@ import Testing
         var eyeHeightAboveDeskCm: Double?
     }
 
-    struct ReadingCase: Decodable {
+    struct ReadingCase: Decodable, CustomTestStringConvertible {
         var name: String
         var eyes: Eyes
         var camera: Camera
         var setup: SetupValues
         var expected: Reading?
+        var testDescription: String { name }
     }
 
-    struct MedianCase: Decodable {
+    struct MedianCase: Decodable, CustomTestStringConvertible {
         var name: String
         var values: [Double]
         var expected: Double?
+        var testDescription: String { name }
     }
 
     struct AdviceItem: Decodable, Equatable {
@@ -63,11 +65,12 @@ import Testing
         var sentence: String
     }
 
-    struct AdviceCase: Decodable {
+    struct AdviceCase: Decodable, CustomTestStringConvertible {
         var name: String
         var reading: Reading
         var fixed: [String]
         var expected: [AdviceItem]
+        var testDescription: String { name }
     }
 
     static let cases: Cases = {
@@ -85,9 +88,8 @@ import Testing
         #expect(!Self.cases.advice.isEmpty)
     }
 
-    @Test(arguments: cases.readings.map(\.name))
-    func reading(_ name: String) throws {
-        let c = try #require(Self.cases.readings.first { $0.name == name })
+    @Test(arguments: cases.readings)
+    func reading(_ c: ReadingCase) throws {
         let eyes = EyePoints(
             left: .init(x: c.eyes.left.x, y: c.eyes.left.y), right: .init(x: c.eyes.right.x, y: c.eyes.right.y),
             imageWidth: c.eyes.imageWidth, imageHeight: c.eyes.imageHeight, yaw: c.eyes.yaw)
@@ -105,15 +107,13 @@ import Testing
         #expect(abs(got.eyeHeightAboveDeskCm - (expected.eyeHeightAboveDeskCm ?? .nan)) <= tolerance)
     }
 
-    @Test(arguments: cases.medians.map(\.name))
-    func median(_ name: String) throws {
-        let c = try #require(Self.cases.medians.first { $0.name == name })
+    @Test(arguments: cases.medians)
+    func median(_ c: MedianCase) {
         #expect(Geometry.median(c.values) == c.expected)
     }
 
-    @Test(arguments: cases.advice.map(\.name))
-    func advice(_ name: String) throws {
-        let c = try #require(Self.cases.advice.first { $0.name == name })
+    @Test(arguments: cases.advice)
+    func advice(_ c: AdviceCase) throws {
         let fixed = Set(try c.fixed.map { try #require(Adjustment(rawValue: $0)) })
         let reading = PostureReading(
             distanceCm: c.reading.distanceCm, eyeAboveScreenTopCm: c.reading.eyeAboveScreenTopCm, eyeHeightAboveDeskCm: 0)
