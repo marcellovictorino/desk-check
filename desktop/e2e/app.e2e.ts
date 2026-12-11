@@ -136,3 +136,16 @@ test("the app sends its content policy with the page", async () => {
   const policy = await page.evaluate(async () => (await fetch(location.href)).headers.get("content-security-policy"));
   assert.ok(policy?.includes("default-src 'none'"));
 });
+
+test("on Windows, closing the flyout (Alt+F4) keeps it for the tray icon", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("closing the window quits Desk Check where there is no tray");
+    return;
+  }
+  const after = await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]!;
+    win.close();
+    return { windows: BrowserWindow.getAllWindows().length, destroyed: win.isDestroyed(), visible: win.isVisible() };
+  });
+  assert.deepEqual(after, { windows: 1, destroyed: false, visible: false });
+});

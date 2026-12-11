@@ -17,6 +17,7 @@ const root = path.join(__dirname, "renderer");
 
 let panel: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let quitting = false;
 
 const mime: Record<string, string> = {
   ".html": "text/html",
@@ -100,9 +101,14 @@ function createPanel(): BrowserWindow {
   void win.loadURL(url.toString());
   if (useTray) {
     win.on("blur", () => win.hide());
+    // Alt+F4 closes the focused flyout; the tray still needs it, so it only hides until Desk Check quits.
+    win.on("close", (event) => {
+      if (quitting) return;
+      event.preventDefault();
+      win.hide();
+    });
   } else {
     win.once("ready-to-show", () => win.show());
-    win.on("closed", () => app.quit());
   }
   return win;
 }
@@ -164,6 +170,9 @@ if (!app.requestSingleInstanceLock()) {
       // Windows tucks a new tray icon under the ^ arrow, so the first sight of the panel is at start.
       panel.once("ready-to-show", showFlyout);
     }
+  });
+  app.on("before-quit", () => {
+    quitting = true;
   });
   app.on("window-all-closed", () => {
     if (!useTray) app.quit();
