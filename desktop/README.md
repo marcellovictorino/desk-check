@@ -43,6 +43,8 @@ firewall rule that blocks Desk Check.
 The installer is not published as a release yet. Each run of the **Desktop** workflow on the
 `desktop` branch keeps it as a download for 14 days. Install only from that branch's runs: a pull
 request's run builds code that has not been reviewed yet, and can offer a file with the same name.
+Signed build provenance (GitHub artifact attestations, checked before installing) would be a real
+guard; the prototype does not have it yet.
 
 1. Open the [Desktop runs of the `desktop` branch](https://github.com/marcellovictorino/desk-check/actions/workflows/desktop.yml?query=branch%3Adesktop+event%3Apush)
    and choose the newest passing run.
