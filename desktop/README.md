@@ -40,10 +40,12 @@ firewall rule that blocks Desk Check.
 
 ## Try the prototype on Windows
 
-The installer is not published as a release yet. Each run of the **Desktop** workflow keeps it
-as a download for 14 days:
+The installer is not published as a release yet. Each run of the **Desktop** workflow on the
+`desktop` branch keeps it as a download for 14 days. Install only from that branch's runs: a pull
+request's run builds code that has not been reviewed yet.
 
-1. Open the repository's **Actions** tab, choose **Desktop**, then the newest passing run.
+1. Open the [Desktop runs of the `desktop` branch](https://github.com/marcellovictorino/desk-check/actions/workflows/desktop.yml?query=branch%3Adesktop+event%3Apush)
+   and choose the newest passing run.
 2. Download **desk-check-windows-installer** and unzip it to get `Desk-Check-Setup-<version>.exe`.
 3. Run it. The installer is not signed yet, so Windows shows **Windows protected your PC**:
    choose **More info**, then **Run anyway**. It installs for your user only, with no
