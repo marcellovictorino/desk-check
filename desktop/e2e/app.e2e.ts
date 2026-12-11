@@ -67,11 +67,12 @@ test("Check desk runs the camera and the bundled eye finder, then says no face w
     w.statuses = [];
     w.tracks = [];
     const status = document.querySelector("#status")!;
-    // Each change replaces the status's text node. Read the node each record added, not the status
-    // when the callback runs: under load one callback can carry several changes.
+    // Each change replaces the status's text node. Read what each record added, not the status when
+    // the callback runs: under load one callback can carry several changes. A record that only
+    // removes text is a blank status, and is kept so the sequence check sees it.
     new MutationObserver((records) => {
       for (const record of records) {
-        for (const node of record.addedNodes) w.statuses.push(node.textContent ?? "");
+        w.statuses.push(Array.from(record.addedNodes, (node) => node.textContent ?? "").join(""));
       }
     }).observe(status, { childList: true });
     const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -146,10 +147,15 @@ test("on Windows, closing the flyout (Alt+F4) keeps it for the tray icon", async
     t.skip("closing the window quits Desk Check where there is no tray");
     return;
   }
-  const after = await app.evaluate(({ BrowserWindow }) => {
+  const after = await app.evaluate(async ({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0]!;
+    win.show();
+    // Runs after the app's own close handler, so it sees whether that handler kept the window.
+    const cancelled = new Promise<boolean>((resolve) => win.once("close", (event) => resolve(event.defaultPrevented)));
     win.close();
-    return { windows: BrowserWindow.getAllWindows().length, destroyed: win.isDestroyed(), visible: win.isVisible() };
+    const kept = await cancelled;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return { kept, windows: BrowserWindow.getAllWindows().length, destroyed: win.isDestroyed(), visible: win.isVisible() };
   });
-  assert.deepEqual(after, { windows: 1, destroyed: false, visible: false });
+  assert.deepEqual(after, { kept: true, windows: 1, destroyed: false, visible: false });
 });
