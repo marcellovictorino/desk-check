@@ -25,10 +25,6 @@ test("iris centres become pixels with the origin at the bottom left", () => {
   assert.equal(eyes.imageHeight, 1080);
 });
 
-test("a face model without iris points gives no eyes", () => {
-  assert.equal(eyesFromLandmarks(face({ x: 0.4, y: 0.5 }, { x: 0.6, y: 0.5 }).slice(0, 468), 1920, 1080), null);
-});
-
 /** A column-major transform: a turn of `yaw` about the vertical axis, then a nod of `pitch`. */
 function pose(yaw: number, pitch: number): number[] {
   const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];

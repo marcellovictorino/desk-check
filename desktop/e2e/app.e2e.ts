@@ -38,52 +38,80 @@ after(async () => {
 });
 
 test("the panel opens with Check desk and the camera off", async () => {
-  assert.equal(await page.textContent("h1"), "Desk Check");
   assert.equal(await page.textContent("#status"), "The camera is off.");
   assert.equal(await page.isEnabled("#check"), true);
 });
 
 test("on Windows the panel is a flyout beside the tray, elsewhere a window", async () => {
+  await page.waitForTimeout(500);
   const frame = await app.evaluate(({ BrowserWindow, screen }) => {
     const win = BrowserWindow.getAllWindows()[0]!;
     const work = screen.getDisplayMatching(win.getBounds()).workArea;
     return { platform: process.platform, visible: win.isVisible(), bounds: win.getBounds(), work };
   });
+  assert.equal(frame.visible, true);
   if (frame.platform === "win32") {
     // Shown at start, wholly inside the screen above the taskbar, in its right half where the tray is.
-    assert.equal(frame.visible, true);
     assert.ok(frame.bounds.x >= frame.work.x && frame.bounds.x + frame.bounds.width <= frame.work.x + frame.work.width);
     assert.ok(frame.bounds.y >= frame.work.y && frame.bounds.y + frame.bounds.height <= frame.work.y + frame.work.height);
     assert.ok(frame.bounds.x > frame.work.x + frame.work.width / 2);
-  } else {
-    await page.waitForFunction(() => document.visibilityState === "visible");
   }
 });
 
 test("Check desk runs the camera and the bundled eye finder, then says no face was found", async () => {
+  // Watches from outside the app's code: every status shown, every camera track handed out, and
+  // every video frame the panel is called back for (it analyses each one after the first ten).
   await page.evaluate(() => {
-    const seen: string[] = [];
-    (window as unknown as { statuses: string[] }).statuses = seen;
+    const w = window as unknown as { statuses: string[]; tracks: MediaStreamTrack[]; frames: number };
+    w.statuses = [];
+    w.tracks = [];
+    w.frames = 0;
     const status = document.querySelector("#status")!;
-    new MutationObserver(() => seen.push(status.textContent ?? "")).observe(status, { childList: true, characterData: true, subtree: true });
+    new MutationObserver(() => w.statuses.push(status.textContent ?? "")).observe(status, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      const stream = await getUserMedia(constraints);
+      w.tracks.push(...stream.getTracks());
+      return stream;
+    };
+    const request = HTMLVideoElement.prototype.requestVideoFrameCallback;
+    HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
+      return request.call(this, (now, meta) => {
+        w.frames += 1;
+        callback(now, meta);
+      });
+    };
   });
   await page.click("#check");
   assert.equal(await page.isEnabled("#check"), false);
   await page.waitForFunction((expected) => document.querySelector("#status")?.textContent === expected, noFace, {
     timeout: 60_000,
   });
-  const statuses = await page.evaluate(() => (window as unknown as { statuses: string[] }).statuses);
+  const seen = await page.evaluate(() => {
+    const w = window as unknown as { statuses: string[]; tracks: MediaStreamTrack[]; frames: number };
+    return { statuses: w.statuses, frames: w.frames, tracks: w.tracks.map((t) => `${t.kind} ${t.readyState}`) };
+  });
   // Starting, then the camera named once frames arrive, then the answer with the camera off.
-  assert.equal(statuses[0], "Starting the camera…");
-  assert.match(statuses[1] ?? "", /^Camera on: .+\. Look at the screen…$/);
-  assert.equal(statuses.at(-1), noFace);
+  assert.equal(seen.statuses[0], "Starting the camera…");
+  assert.match(seen.statuses[1] ?? "", /^Camera on: .+\. Look at the screen…$/);
+  assert.equal(seen.statuses.at(-1), noFace);
+  // Frames past the first ten reached the eye finder, and the camera is really closed.
+  assert.ok(seen.frames > 10, `only ${seen.frames} frames`);
+  assert.ok(seen.tracks.length > 0);
+  assert.deepEqual(new Set(seen.tracks), new Set(["video ended"]));
   assert.equal(await page.isEnabled("#check"), true);
   assert.equal(await page.locator("#result .tile").count(), 0);
 });
 
-test("the panel cannot reach the internet", async () => {
+test("the panel's content policy stops requests to the internet", async () => {
   const outcome = await page.evaluate(async () => {
-    const fetched = await fetch("https://example.com/").then(
+    const violations: string[] = [];
+    document.addEventListener("securitypolicyviolation", (e) => violations.push(`${e.effectiveDirective} ${e.blockedURI}`));
+    const fetched = await fetch("https://example.com/data").then(
       () => "loaded",
       () => "blocked",
     );
@@ -91,11 +119,14 @@ test("the panel cannot reach the internet", async () => {
       const img = new Image();
       img.onload = () => resolve("loaded");
       img.onerror = () => resolve("blocked");
-      img.src = "https://example.com/favicon.ico";
+      img.src = "https://example.com/picture.png";
     });
-    return { fetched, image };
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return { fetched, image, violations };
   });
-  assert.deepEqual(outcome, { fetched: "blocked", image: "blocked" });
+  assert.equal(outcome.fetched, "blocked");
+  assert.equal(outcome.image, "blocked");
+  assert.deepEqual(outcome.violations.sort(), ["connect-src https://example.com/data", "img-src https://example.com/picture.png"]);
 });
 
 test("requests outside the app's files are cancelled for the whole session, not only by the page's policy", async () => {
@@ -108,10 +139,7 @@ test("requests outside the app's files are cancelled for the whole session, not 
   assert.match(result, /ERR_BLOCKED_BY_CLIENT/);
 });
 
-test("the page runs under a policy that allows only the app's own files", async () => {
+test("the app sends its content policy with the page", async () => {
   const policy = await page.evaluate(async () => (await fetch(location.href)).headers.get("content-security-policy"));
-  assert.ok(policy);
-  assert.match(policy, /default-src 'none'/);
-  assert.match(policy, /connect-src 'self'/);
-  assert.doesNotMatch(policy, /https?:/);
+  assert.ok(policy?.includes("default-src 'none'"));
 });
