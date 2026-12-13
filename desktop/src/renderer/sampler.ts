@@ -100,6 +100,7 @@ export async function sample(onCameraOn: (name: string) => void): Promise<Sample
   const samples: EyePoints[] = [];
   let analysed = 0;
   try {
+    // play() settles only once a picture arrives, so a camera that sends none ends here.
     await beforeDeadline(video.play(), deadline).catch(stalledAsCameraError);
     onCameraOn(track.label || "the webcam");
     await new Promise<void>((resolve) => {

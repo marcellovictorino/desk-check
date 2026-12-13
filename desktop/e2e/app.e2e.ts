@@ -9,8 +9,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { _electron as electron, type ElectronApplication, type Page } from "playwright";
-import { cameraDidNotStart, noFace } from "../src/core/outcome.ts";
-import { timeoutMs } from "../src/renderer/sampler.ts";
+import { cameraDidNotStart, noFace, starting } from "../src/core/outcome.ts";
 
 const here = path.join(import.meta.dirname, "..");
 const packaged = process.env.DESK_CHECK_APP;
@@ -106,30 +105,6 @@ test("Check desk runs the camera and the bundled eye finder, then says no face w
   assert.equal(await page.locator("#result .tile").count(), 0);
 });
 
-test("a camera that never starts ends the check after the time limit, as on the Mac", async () => {
-  // A withheld camera can leave the request unanswered, with no error: macOS does this for an app
-  // started by a program without camera rights, and Windows privacy settings can too.
-  await page.evaluate(() => {
-    const w = window as unknown as { realGetUserMedia: MediaDevices["getUserMedia"] };
-    w.realGetUserMedia = navigator.mediaDevices.getUserMedia;
-    navigator.mediaDevices.getUserMedia = () => new Promise<MediaStream>(() => {});
-  });
-  try {
-    const started = Date.now();
-    await page.click("#check");
-    await page.waitForFunction((expected) => document.querySelector("#status")?.textContent === expected, cameraDidNotStart, {
-      timeout: 20_000,
-    });
-    assert.ok(Date.now() - started >= timeoutMs - 500, `gave up after ${Date.now() - started} ms`);
-    assert.equal(await page.isEnabled("#check"), true);
-  } finally {
-    await page.evaluate(() => {
-      const w = window as unknown as { realGetUserMedia: MediaDevices["getUserMedia"] };
-      navigator.mediaDevices.getUserMedia = w.realGetUserMedia;
-    });
-  }
-});
-
 test("the panel's content policy stops requests to the internet", async () => {
   const outcome = await page.evaluate(async () => {
     const violations: string[] = [];
@@ -165,6 +140,90 @@ test("requests outside the app's files are cancelled for the whole session, not 
 test("the app sends its content policy with the page", async () => {
   const policy = await page.evaluate(async () => (await fetch(location.href)).headers.get("content-security-policy"));
   assert.ok(policy?.includes("default-src 'none'"));
+});
+
+// A withheld camera can leave the request unanswered, with no error: macOS does this to an app
+// started by a program without camera rights, and Windows privacy settings can too. Like the Mac
+// app, a check gives up eight seconds after asking for the camera. These run on the page's fake
+// clock, so they stay last among the page's tests.
+type Held = { asked: number; release?: () => Promise<void>; late?: MediaStreamTrack[]; realGetUserMedia?: MediaDevices["getUserMedia"] };
+
+async function holdCamera(answer: "never" | "no-picture"): Promise<void> {
+  await page.evaluate((answer) => {
+    const w = window as unknown as Held;
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    w.realGetUserMedia ??= navigator.mediaDevices.getUserMedia;
+    w.asked = 0;
+    navigator.mediaDevices.getUserMedia = (constraints) =>
+      new Promise<MediaStream>((resolve) => {
+        w.asked += 1;
+        if (answer === "no-picture") resolve(document.createElement("canvas").captureStream(0));
+        w.release = async () => {
+          const stream = await real(constraints);
+          w.late = stream.getTracks();
+          resolve(stream);
+        };
+      });
+  }, answer);
+}
+
+async function giveCameraBack(): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as Held;
+    if (w.realGetUserMedia) navigator.mediaDevices.getUserMedia = w.realGetUserMedia;
+  });
+}
+
+let fakeClock = false;
+
+/** Waits from Node's own clock: once the page's clock is fake, the page's waitForFunction never polls. */
+async function until(what: string, holds: () => Promise<boolean>): Promise<void> {
+  const end = Date.now() + 10_000;
+  while (!(await holds())) {
+    if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+async function checkUntilDeadline(): Promise<void> {
+  if (!fakeClock) {
+    // Paused, so the page's time moves only when the test moves it.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 1_000);
+    fakeClock = true;
+  }
+  await page.click("#check");
+  // The panel may ask twice: once for any camera, then for the external one it prefers.
+  await until("the camera request", () => page.evaluate(() => (window as unknown as Held).asked > 0));
+  await page.clock.runFor(7_900);
+  assert.equal(await page.textContent("#status"), starting, "still starting just before eight seconds");
+  await page.clock.runFor(200);
+  await until("the camera-did-not-start status", async () => (await page.textContent("#status")) === cameraDidNotStart);
+  assert.equal(await page.isEnabled("#check"), true);
+}
+
+test("a camera request with no answer ends the check at eight seconds, and a camera that opens later is closed", async () => {
+  await holdCamera("never");
+  try {
+    await checkUntilDeadline();
+    await page.evaluate(() => (window as unknown as Held).release!());
+    // The panel finishes opening the late camera before it can close it.
+    await until("the late camera to close", () =>
+      page.evaluate(() => (window as unknown as Held).late!.every((t) => t.readyState === "ended")),
+    );
+    assert.deepEqual(await page.evaluate(() => (window as unknown as Held).late!.map((t) => t.kind)), ["video"]);
+  } finally {
+    await giveCameraBack();
+  }
+});
+
+test("a camera that opens but sends no picture ends the check as not started, not as no face", async () => {
+  await holdCamera("no-picture");
+  try {
+    await checkUntilDeadline();
+  } finally {
+    await giveCameraBack();
+  }
 });
 
 test("on Windows, closing the flyout (Alt+F4) keeps it for the tray icon", async (t) => {
