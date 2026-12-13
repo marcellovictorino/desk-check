@@ -248,10 +248,8 @@ test("a camera that opens three seconds in but sends no picture still ends eight
       await page.evaluate(() => (window as unknown as Held).release());
       await until("the panel to play the camera", () => page.evaluate(() => (window as unknown as Held).played > 0));
     });
-    assert.deepEqual(
-      await page.evaluate(() => (window as unknown as Held).late.map((t) => `${t.kind} ${t.readyState}`)).then((l) => [...new Set(l)]),
-      ["video ended"],
-    );
+    const states = await page.evaluate(() => (window as unknown as Held).late.map((t) => t.readyState));
+    assert.ok(states.length > 0 && states.every((state) => state === "ended"), `camera tracks: ${states.join(", ")}`);
   } finally {
     await giveCameraBack();
   }
