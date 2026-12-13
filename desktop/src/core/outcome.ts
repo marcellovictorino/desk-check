@@ -5,6 +5,8 @@ export const starting = "Starting the camera…";
 export const checking = "Checking. Look at the screen.";
 export const noFace = "No face found. Sit facing the screen with your face lit. The camera is off.";
 export const noCamera = "No camera found. Connect a webcam and try again.";
+export const cameraDidNotStart =
+  "The camera did not start. Check that Desk Check may use the camera and no other app holds it. The camera is off.";
 /** The prototype has no settings yet, so every webcam is uncalibrated. */
 export const notCalibratedNote = "This webcam is not calibrated, so distances are estimates.";
 

@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { _electron as electron, type ElectronApplication, type Page } from "playwright";
-import { noFace } from "../src/core/outcome.ts";
+import { cameraDidNotStart, noFace } from "../src/core/outcome.ts";
+import { timeoutMs } from "../src/renderer/sampler.ts";
 
 const here = path.join(import.meta.dirname, "..");
 const packaged = process.env.DESK_CHECK_APP;
@@ -103,6 +104,30 @@ test("Check desk runs the camera and the bundled eye finder, then says no face w
   assert.deepEqual(new Set(seen.tracks), new Set(["video ended"]));
   assert.equal(await page.isEnabled("#check"), true);
   assert.equal(await page.locator("#result .tile").count(), 0);
+});
+
+test("a camera that never starts ends the check after the time limit, as on the Mac", async () => {
+  // A withheld camera can leave the request unanswered, with no error: macOS does this for an app
+  // started by a program without camera rights, and Windows privacy settings can too.
+  await page.evaluate(() => {
+    const w = window as unknown as { realGetUserMedia: MediaDevices["getUserMedia"] };
+    w.realGetUserMedia = navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia = () => new Promise<MediaStream>(() => {});
+  });
+  try {
+    const started = Date.now();
+    await page.click("#check");
+    await page.waitForFunction((expected) => document.querySelector("#status")?.textContent === expected, cameraDidNotStart, {
+      timeout: 20_000,
+    });
+    assert.ok(Date.now() - started >= timeoutMs - 500, `gave up after ${Date.now() - started} ms`);
+    assert.equal(await page.isEnabled("#check"), true);
+  } finally {
+    await page.evaluate(() => {
+      const w = window as unknown as { realGetUserMedia: MediaDevices["getUserMedia"] };
+      navigator.mediaDevices.getUserMedia = w.realGetUserMedia;
+    });
+  }
 });
 
 test("the panel's content policy stops requests to the internet", async () => {

@@ -95,7 +95,9 @@ async function check(): Promise<void> {
           ? text.noPermission(platform)
           : e.kind === "no-camera"
             ? text.noCamera
-            : text.cameraFailed(e.message),
+            : e.kind === "stalled"
+              ? text.cameraDidNotStart
+              : text.cameraFailed(e.message),
       );
     } else {
       show(text.finderFailed(e instanceof Error ? e.message : String(e)));

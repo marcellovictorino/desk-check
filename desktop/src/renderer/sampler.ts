@@ -1,9 +1,10 @@
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
+import { beforeDeadline, DeadlinePassed } from "../core/deadline.ts";
 import { eyesFromLandmarks } from "../core/eyes.ts";
 import type { EyePoints } from "../core/geometry.ts";
 
 // The same pacing as the Mac app's FaceSampler: skip the frames where the camera still adjusts its
-// exposure, keep fifteen with a face, and give up after eight seconds.
+// exposure, keep fifteen with a face, and give up eight seconds after asking for the camera.
 export const framesToSkip = 10;
 export const samplesWanted = 15;
 export const timeoutMs = 8000;
@@ -16,7 +17,8 @@ export interface SampleResult {
 }
 
 export class CameraError extends Error {
-  readonly kind: "permission" | "no-camera" | "other";
+  /** stalled: the camera neither opened nor failed, or sent no picture, within the time limit. */
+  readonly kind: "permission" | "no-camera" | "stalled" | "other";
   constructor(kind: CameraError["kind"], message: string) {
     super(message);
     this.kind = kind;
@@ -71,6 +73,14 @@ async function openCamera(): Promise<MediaStream> {
   return stream;
 }
 
+function stopAll(stream: MediaStream): void {
+  stream.getTracks().forEach((t) => t.stop());
+}
+
+function stalledAsCameraError(e: unknown): never {
+  throw e instanceof DeadlinePassed ? new CameraError("stalled", "the camera did not start in time") : e;
+}
+
 /**
  * Opens the webcam, finds the eyes in a number of frames and closes it. Each frame is analysed and
  * dropped; only the eye coordinates are kept, and nothing is drawn or saved.
@@ -78,7 +88,10 @@ async function openCamera(): Promise<MediaStream> {
  */
 export async function sample(onCameraOn: (name: string) => void): Promise<SampleResult> {
   const landmarker = await loadFinder();
-  const stream = await openCamera();
+  // The limit runs from asking for the camera, as on the Mac, so a camera that is withheld without
+  // an error or never sends a picture still ends the check.
+  const deadline = Date.now() + timeoutMs;
+  const stream = await beforeDeadline(openCamera(), deadline, stopAll).catch(stalledAsCameraError);
   const track = stream.getVideoTracks()[0]!;
   const video = document.createElement("video");
   video.muted = true;
@@ -87,12 +100,12 @@ export async function sample(onCameraOn: (name: string) => void): Promise<Sample
   const samples: EyePoints[] = [];
   let analysed = 0;
   try {
-    await video.play();
+    await beforeDeadline(video.play(), deadline).catch(stalledAsCameraError);
     onCameraOn(track.label || "the webcam");
     await new Promise<void>((resolve) => {
       let seen = 0;
       let lastTime = -1;
-      const timer = setTimeout(resolve, timeoutMs);
+      const timer = setTimeout(resolve, Math.max(0, deadline - Date.now()));
       const onFrame = (now: number) => {
         seen += 1;
         if (seen > framesToSkip && video.currentTime !== lastTime) {
@@ -114,7 +127,7 @@ export async function sample(onCameraOn: (name: string) => void): Promise<Sample
       video.requestVideoFrameCallback(onFrame);
     });
   } finally {
-    stream.getTracks().forEach((t) => t.stop());
+    stopAll(stream);
     video.srcObject = null;
   }
   return { cameraName: track.label || "the webcam", analysed, samples };
