@@ -146,24 +146,44 @@ test("the app sends its content policy with the page", async () => {
 // started by a program without camera rights, and Windows privacy settings can too. Like the Mac
 // app, a check gives up eight seconds after asking for the camera. These run on the page's fake
 // clock, so they stay last among the page's tests.
-type Held = { asked: number; release?: () => Promise<void>; late?: MediaStreamTrack[]; realGetUserMedia?: MediaDevices["getUserMedia"] };
+type Held = {
+  asked: number;
+  played: number;
+  released: boolean;
+  waiting: (() => void)[];
+  late: MediaStreamTrack[];
+  realGetUserMedia?: MediaDevices["getUserMedia"];
+  release(): Promise<void>;
+};
 
-async function holdCamera(answer: "never" | "no-picture"): Promise<void> {
+/** Camera requests wait until the test releases them, then get a real camera or one with no picture. */
+async function holdCamera(answer: "real" | "no-picture"): Promise<void> {
   await page.evaluate((answer) => {
     const w = window as unknown as Held;
-    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     w.realGetUserMedia ??= navigator.mediaDevices.getUserMedia;
-    w.asked = 0;
-    navigator.mediaDevices.getUserMedia = (constraints) =>
-      new Promise<MediaStream>((resolve) => {
-        w.asked += 1;
-        if (answer === "no-picture") resolve(document.createElement("canvas").captureStream(0));
-        w.release = async () => {
-          const stream = await real(constraints);
-          w.late = stream.getTracks();
-          resolve(stream);
-        };
-      });
+    const real = w.realGetUserMedia.bind(navigator.mediaDevices);
+    if (w.played === undefined) {
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        w.played += 1;
+        return play.call(this);
+      };
+    }
+    Object.assign(w, { asked: 0, played: 0, released: false, waiting: [], late: [] });
+    const open = async (constraints?: MediaStreamConstraints) => {
+      const stream = answer === "real" ? await real(constraints) : document.createElement("canvas").captureStream(0);
+      w.late.push(...stream.getTracks());
+      return stream;
+    };
+    w.release = async () => {
+      w.released = true;
+      w.waiting.splice(0).forEach((go) => go());
+    };
+    navigator.mediaDevices.getUserMedia = (constraints) => {
+      w.asked += 1;
+      if (w.released) return open(constraints);
+      return new Promise<void>((go) => w.waiting.push(go)).then(() => open(constraints));
+    };
   }, answer);
 }
 
@@ -185,7 +205,8 @@ async function until(what: string, holds: () => Promise<boolean>): Promise<void>
   }
 }
 
-async function checkUntilDeadline(): Promise<void> {
+/** Presses Check desk; `midway` runs three seconds after the camera was asked for. */
+async function checkUntilDeadline(midway?: () => Promise<void>): Promise<void> {
   if (!fakeClock) {
     // Paused, so the page's time moves only when the test moves it.
     await page.clock.install();
@@ -193,9 +214,10 @@ async function checkUntilDeadline(): Promise<void> {
     fakeClock = true;
   }
   await page.click("#check");
-  // The panel may ask twice: once for any camera, then for the external one it prefers.
   await until("the camera request", () => page.evaluate(() => (window as unknown as Held).asked > 0));
-  await page.clock.runFor(7_900);
+  await page.clock.runFor(3_000);
+  await midway?.();
+  await page.clock.runFor(4_900);
   assert.equal(await page.textContent("#status"), starting, "still starting just before eight seconds");
   await page.clock.runFor(200);
   await until("the camera-did-not-start status", async () => (await page.textContent("#status")) === cameraDidNotStart);
@@ -203,24 +225,33 @@ async function checkUntilDeadline(): Promise<void> {
 }
 
 test("a camera request with no answer ends the check at eight seconds, and a camera that opens later is closed", async () => {
-  await holdCamera("never");
+  await holdCamera("real");
   try {
     await checkUntilDeadline();
-    await page.evaluate(() => (window as unknown as Held).release!());
+    await page.evaluate(() => (window as unknown as Held).release());
     // The panel finishes opening the late camera before it can close it.
     await until("the late camera to close", () =>
-      page.evaluate(() => (window as unknown as Held).late!.every((t) => t.readyState === "ended")),
+      page.evaluate(() => {
+        const late = (window as unknown as Held).late;
+        return late.length > 0 && late.every((t) => t.readyState === "ended");
+      }),
     );
-    assert.deepEqual(await page.evaluate(() => (window as unknown as Held).late!.map((t) => t.kind)), ["video"]);
   } finally {
     await giveCameraBack();
   }
 });
 
-test("a camera that opens but sends no picture ends the check as not started, not as no face", async () => {
+test("a camera that opens three seconds in but sends no picture still ends eight seconds after the request", async () => {
   await holdCamera("no-picture");
   try {
-    await checkUntilDeadline();
+    await checkUntilDeadline(async () => {
+      await page.evaluate(() => (window as unknown as Held).release());
+      await until("the panel to play the camera", () => page.evaluate(() => (window as unknown as Held).played > 0));
+    });
+    assert.deepEqual(
+      await page.evaluate(() => (window as unknown as Held).late.map((t) => `${t.kind} ${t.readyState}`)).then((l) => [...new Set(l)]),
+      ["video ended"],
+    );
   } finally {
     await giveCameraBack();
   }
