@@ -1,0 +1,4 @@
+[extend]
+useDefault = true
+
+# No false positives were found; keep the default rules unfiltered until an exception is verified.
