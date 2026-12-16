@@ -1,7 +1,7 @@
 name: Check
 
-# The one gate (scripts/check.sh) on a GitHub-hosted Mac. Runs on every pull request, and the
-# release workflow calls it too, so nothing is published unless it passes.
+# The macOS project gate and Ubuntu Gitleaks history scan run on every pull request. The release
+# workflow calls this workflow too, so releases wait for both jobs.
 on:
   pull_request:
   workflow_call:
