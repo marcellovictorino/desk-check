@@ -4,7 +4,7 @@ A macOS menu bar app (Swift Package, no Xcode project) that reads where your eye
 
 ## The gate
 
-Run `scripts/check.sh` before every pull request. The pull request workflow runs this same script, so a pass here is a pass there. It stops at the first failing step and names it:
+Run `scripts/check.sh` before every pull request. The pull request workflow runs this script and a separate Gitleaks history scan on Ubuntu; passing this script alone does not mean all CI checks pass. It stops at the first failing step and names it:
 
 1. `swift format lint --strict --recursive Sources Tests` (style: `.swift-format`; fix with `swift format -i --recursive Sources Tests`)
 2. `brew style Formula/desk-check.rb` (Homebrew's style rules, so the tap accepts the formula at release; needs Homebrew)
