@@ -1,0 +1,109 @@
+{
+  "about": "Shared test numbers for the eye maths and the advice. The Swift tests (Tests/DeskCheckCoreTests/SharedMathsCasesTests.swift) and the desktop app's TypeScript tests (desktop/test/shared-maths.test.ts) both run every case here, so the two copies of the maths cannot drift apart. Eye points are pixels with the origin at the bottom left; lengths are centimetres; angles are radians. Expected readings were worked out by hand from the pinhole model and hold to within toleranceCm.",
+  "toleranceCm": 0.001,
+  "readings": [
+    {
+      "name": "Uncalibrated C920 at 1920 x 1080, external screen defaults",
+      "eyes": { "left": { "x": 893, "y": 571 }, "right": { "x": 1027, "y": 575 }, "imageWidth": 1920, "imageHeight": 1080, "yaw": 0.05 },
+      "camera": { "focalWidths": 0.714074, "pitch": 0 },
+      "setup": {},
+      "expected": { "distanceCm": 64.3493, "eyeAboveScreenTopCm": 2.5489, "eyeHeightAboveDeskCm": 47.5489 }
+    },
+    {
+      "name": "Calibrated C920 tilted down, measured screen top and lens offset",
+      "eyes": { "left": { "x": 880, "y": 498 }, "right": { "x": 1012, "y": 494 }, "imageWidth": 1920, "imageHeight": 1080, "yaw": -0.12 },
+      "camera": { "focalWidths": 0.6976, "pitch": -0.131423 },
+      "setup": { "screenTopHeightCm": 48, "lensOffsetCm": 2 },
+      "expected": { "distanceCm": 63.4367, "eyeAboveScreenTopCm": -8.515, "eyeHeightAboveDeskCm": 39.485 }
+    },
+    {
+      "name": "MacBook camera with built-in screen defaults",
+      "eyes": { "left": { "x": 900, "y": 600 }, "right": { "x": 1060, "y": 604 }, "imageWidth": 1920, "imageHeight": 1080, "yaw": 0.3 },
+      "camera": { "focalWidths": 0.62, "pitch": 0 },
+      "setup": { "builtIn": true },
+      "expected": { "distanceCm": 44.7645, "eyeAboveScreenTopCm": 2.8315, "eyeHeightAboveDeskCm": 26.8315 }
+    },
+    {
+      "name": "Head turned past one radian counts as one radian",
+      "eyes": { "left": { "x": 930, "y": 540 }, "right": { "x": 990, "y": 540 }, "imageWidth": 1920, "imageHeight": 1080, "yaw": 1.3 },
+      "camera": { "focalWidths": 0.714074, "pitch": 0 },
+      "setup": {},
+      "expected": { "distanceCm": 77.7805, "eyeAboveScreenTopCm": 1.0, "eyeHeightAboveDeskCm": 46.0 }
+    },
+    {
+      "name": "Eyes less than a pixel apart give no reading",
+      "eyes": { "left": { "x": 960, "y": 540 }, "right": { "x": 960.5, "y": 540 }, "imageWidth": 1920, "imageHeight": 1080, "yaw": 0 },
+      "camera": { "focalWidths": 0.714074, "pitch": 0 },
+      "setup": {},
+      "expected": null
+    },
+    {
+      "name": "A frame with no width gives no reading",
+      "eyes": { "left": { "x": 960, "y": 540 }, "right": { "x": 1100, "y": 540 }, "imageWidth": 0, "imageHeight": 1080, "yaw": 0 },
+      "camera": { "focalWidths": 0.714074, "pitch": 0 },
+      "setup": {},
+      "expected": null
+    }
+  ],
+  "medians": [
+    { "name": "Odd count takes the middle value", "values": [64.2, 61.8, 70.5], "expected": 64.2 },
+    { "name": "Even count takes the mean of the two middle values", "values": [62, 61, 75, 60], "expected": 61.5 },
+    { "name": "No values give no median", "values": [], "expected": null }
+  ],
+  "advice": [
+    {
+      "name": "Inside both bands",
+      "reading": { "distanceCm": 60.4, "eyeAboveScreenTopCm": 1.2 },
+      "fixed": [],
+      "expected": [
+        { "status": "good", "sentence": "Distance: right at 60 cm." },
+        { "status": "good", "sentence": "Screen: height is right, eyes 1 cm above its top edge." }
+      ]
+    },
+    {
+      "name": "Band edges count as inside",
+      "reading": { "distanceCm": 70, "eyeAboveScreenTopCm": 0 },
+      "fixed": [],
+      "expected": [
+        { "status": "good", "sentence": "Distance: right at 70 cm." },
+        { "status": "good", "sentence": "Screen: height is right, eyes 0 cm above its top edge." }
+      ]
+    },
+    {
+      "name": "Too close with eyes high above the screen",
+      "reading": { "distanceCm": 38.2, "eyeAboveScreenTopCm": 16.4 },
+      "fixed": [],
+      "expected": [
+        { "status": "adjust", "sentence": "Distance: move the screen 22 cm further away." },
+        { "status": "adjust", "sentence": "Screen: raise 11 cm." }
+      ]
+    },
+    {
+      "name": "Too far with eyes below the screen top",
+      "reading": { "distanceCm": 84.6, "eyeAboveScreenTopCm": -8.515 },
+      "fixed": [],
+      "expected": [
+        { "status": "adjust", "sentence": "Distance: move the screen 25 cm closer." },
+        { "status": "adjust", "sentence": "Screen: lower 14 cm." }
+      ]
+    },
+    {
+      "name": "Half centimetres round away from zero, as Swift's rounded() does",
+      "reading": { "distanceCm": 72.5, "eyeAboveScreenTopCm": -6.5 },
+      "fixed": ["screen_height"],
+      "expected": [
+        { "status": "adjust", "sentence": "Distance: move the screen 13 cm closer." },
+        { "status": "fixed", "sentence": "Screen height is fixed in this setup; your eyes are 7 cm below its top edge." }
+      ]
+    },
+    {
+      "name": "Both fixed in this setup",
+      "reading": { "distanceCm": 45.2, "eyeAboveScreenTopCm": 12 },
+      "fixed": ["screen_distance", "screen_height"],
+      "expected": [
+        { "status": "fixed", "sentence": "Screen distance is fixed in this setup; it is 45 cm from your eyes." },
+        { "status": "fixed", "sentence": "Screen height is fixed in this setup; your eyes are 12 cm above its top edge." }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,171 @@
+/* The look of the Mac app's dark panel: one blue action, green and orange advice tiles. */
+:root {
+  color-scheme: dark;
+  --bg: #1e1e1e;
+  --fg: #f2f2f2;
+  --fg-2: #a6a6a6;
+  --accent: #0a84ff;
+  --good: #32d74b;
+  --adjust: #ff9f0a;
+  --tile-good: rgba(50, 215, 75, 0.15);
+  --tile-adjust: rgba(255, 159, 10, 0.15);
+  --tile-plain: rgba(152, 152, 157, 0.15);
+  --line: #545458;
+  font: 13px/1.35 system-ui, "Segoe UI", -apple-system, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+p {
+  margin: 0;
+}
+
+.caption {
+  font-size: 12px;
+  color: var(--fg-2);
+}
+
+#status {
+  font-size: 13.5px;
+  color: var(--fg-2);
+}
+
+.version {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--fg-2);
+}
+
+button {
+  font: inherit;
+  color: var(--fg);
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #3a3a3c;
+  padding: 7px 16px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+button.prominent {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-size: 15px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+button.icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+}
+
+button.icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+#result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#result:empty {
+  display: none;
+}
+
+.tile {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  border-radius: 10px;
+  padding: 7px 10px;
+  background: var(--tile-plain);
+}
+
+.tile svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
+.tile.good {
+  background: var(--tile-good);
+  color: var(--good);
+}
+
+.tile.adjust {
+  background: var(--tile-adjust);
+  color: var(--adjust);
+}
+
+.tile.fixed {
+  color: var(--fg-2);
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 2px solid var(--fg-2);
+  border-top-color: transparent;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+    border-top-color: var(--fg-2);
+    opacity: 0.6;
+  }
+}

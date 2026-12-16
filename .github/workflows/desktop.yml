@@ -1,0 +1,78 @@
+name: Desktop
+
+# The Windows and Linux desktop app in desktop/. On a Windows runner it type-checks, runs the unit
+# tests (the shared maths cases included), builds the installer and runs the end-to-end test of the
+# installed app's files. The installer is kept as a run artifact only: this workflow never publishes
+# a release, and the Mac release workflow still publishes only from main.
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "Tests/shared/**"
+      - ".github/workflows/desktop.yml"
+  push:
+    branches: [desktop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Type-check
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Fetch and check the face model
+        run: npm run fetch-model
+      - name: Build the installer
+        run: npm run dist:win
+      - name: End-to-end test of the built app
+        env:
+          DESK_CHECK_APP: ${{ github.workspace }}\desktop\release\win-unpacked\Desk Check.exe
+        run: npm run e2e
+      - name: Picture of the tray flyout
+        # A picture for people reviewing the change; a hosted runner's desktop may refuse it.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath "release\win-unpacked\Desk Check.exe" -PassThru
+          Start-Sleep -Seconds 10
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          $bitmap.Save("$PWD\release\tray-flyout.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          Stop-Process -Id $app.Id -Force
+          Get-Process -Name "Desk Check" -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Keep the installer
+        # A fork's pull request runs code nobody here has reviewed, so this workflow keeps no installer
+        # from it. That run uses the fork's copy of this file, which can drop this condition, so it is
+        # no guard: the guard is installing only from runs of the desktop branch, as the README says.
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v7
+        with:
+          name: desk-check-windows-installer
+          path: desktop/release/Desk-Check-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desk-check-windows-flyout-picture
+          path: desktop/release/tray-flyout.png
+          if-no-files-found: warn
+          retention-days: 14

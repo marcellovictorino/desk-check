@@ -21,3 +21,10 @@ Run `scripts/check.sh` before every pull request. The pull request workflow runs
 - Commit subjects are `type(scope): summary` with `feat`, `fix`, `chore`, `test`, `refactor`, `docs` or `perf`. `scripts/next-version.sh` turns `feat`, `fix` and breaking commits into a release on each merge to main, so never label a fix as a feature.
 - Keep logic in `Sources/DeskCheckCore` where tests can reach it; `Sources/DeskCheck` is the app shell.
 - `.architecture.json` maps the parts, links and state machines; update it when a change moves any of them.
+
+## The desktop app
+
+`desktop/` is the Electron and TypeScript app for Windows and Linux; its README says how to build and run it. It has its own gate, run by `.github/workflows/desktop.yml` on a Windows runner: from `desktop/`, `npm ci`, `npm run typecheck`, `npm test`, `npm run fetch-model`, then `npm run build` and `npm run e2e`.
+
+- `desktop/src/core/geometry.ts` and `advice.ts` port `Geometry.swift` and `Advice.swift`. Both copies run `Tests/shared/maths-cases.json`: change them together and add a case there.
+- The desktop workflow never publishes. Releases still come only from main through `release.yml`.

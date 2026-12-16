@@ -1,10 +1,11 @@
 {
   "name": "Desk Check",
-  "about": "A macOS menu bar app that reads where your eyes are through the webcam and says, in centimetres, how to move your screen and desk.",
+  "about": "A macOS menu bar app that reads where your eyes are through the webcam and says, in centimetres, how to move your screen and desk, with a Windows and Linux desktop app in progress beside it.",
   "groups": [
     { "name": "The app", "why": "Runs in the menu bar on the person's Mac" },
     { "name": "Build and release", "why": "Turns the code into an app installed with Homebrew" },
-    { "name": "Checks", "why": "Run by developers and by brew test, never shipped in the app" }
+    { "name": "Checks", "why": "Run by developers and by brew test, never shipped in the app" },
+    { "name": "Desktop app", "why": "Runs on Windows and Linux; built and tested apart from the Mac app and never released from main" }
   ],
   "parts": [
     { "name": "app", "path": "Sources/DeskCheck", "about": "The menu bar item and its panel, the deskcheck://live link and key combination that open Live, Settings and the camera sessions behind them", "group": "The app" },
@@ -12,8 +13,9 @@
     { "name": "app resources", "path": "Resources", "about": "The app's Info.plist and its App Sandbox entitlements", "group": "Build and release" },
     { "name": "build scripts", "path": "scripts", "about": "Builds and signs DeskCheck.app, the desk-check command, the next-version rule, the after-release checks and a local formula test", "group": "Build and release" },
     { "name": "Homebrew formula", "path": "Formula", "about": "Builds the app on the person's Mac during brew install", "group": "Build and release" },
-    { "name": "release workflow", "path": ".github/workflows", "about": "Runs the project gate and Gitleaks history scan on every pull request, and publishes a release for each merge to main that holds a feat, fix or breaking commit once both checks pass, then checks the release and the tap's formula", "group": "Build and release" },
-    { "name": "tests", "path": "Tests", "about": "Core unit tests, offscreen view pictures, a sandbox probe and checks of the built app and command", "group": "Checks" }
+    { "name": "release workflow", "path": ".github/workflows", "about": "Runs the project gate and Gitleaks history scan on every pull request, and publishes a release for each merge to main that holds a feat, fix or breaking commit once both checks pass, then checks the release and the tap's formula; a separate desktop workflow builds and tests the Windows app without publishing", "group": "Build and release" },
+    { "name": "tests", "path": "Tests", "about": "Core unit tests, the maths cases shared with the desktop app, offscreen view pictures, a sandbox probe and checks of the built app and command", "group": "Checks" },
+    { "name": "desktop", "path": "desktop", "about": "The Electron and TypeScript app for Windows and Linux: Check desk in a tray flyout on Windows or a window elsewhere, the bundled eye finder, a port of the eye maths and advice, and the offline lock", "group": "Desktop app" }
   ],
   "outside": [
     { "name": "camera", "about": "The Mac's cameras through AVFoundation, with Vision finding the face and eyes" },
@@ -21,7 +23,8 @@
     { "name": "macOS preferences", "about": "Keeps the bookmark that lets the sandboxed app reopen a chosen settings file" },
     { "name": "GitHub releases", "about": "The project's tagged releases where it lives on GitHub" },
     { "name": "Homebrew tap", "about": "The separate tap project whose formula brew install reads" },
-    { "name": "Gitleaks Action", "about": "A GitHub Action that scans repository history for secrets" }
+    { "name": "Gitleaks Action", "about": "A GitHub Action that scans repository history for secrets" },
+    { "name": "desktop webcam", "about": "The webcam on Windows or Linux through Chromium's camera access, with MediaPipe's bundled face model finding the eyes" }
   ],
   "links": [
     { "from": "app", "to": "core", "why": "loads settings, turns eye points into readings, advice and Live bands, and reads the link and the live_shortcut key combination, and turns the keys the recorder sees into the file's text" },
@@ -44,7 +47,10 @@
     { "from": "tests", "to": "app", "why": "draws the views offscreen and builds a sandboxed Settings test app" },
     { "from": "tests", "to": "app resources", "why": "checks the entitlements through the kernel and in the built app" },
     { "from": "tests", "to": "build scripts", "why": "checks the desk-check command against built apps" },
-    { "from": "tests", "to": "camera", "why": "lists any camera still in use" }
+    { "from": "tests", "to": "camera", "why": "lists any camera still in use" },
+    { "from": "desktop", "to": "desktop webcam", "why": "asks permission, samples frames and finds the iris centres and head turn" },
+    { "from": "desktop", "to": "tests", "why": "its unit tests run the maths cases in Tests/shared that the Swift tests also run" },
+    { "from": "release workflow", "to": "desktop", "why": "type-checks, tests and builds the Windows installer on a Windows runner, keeping it as a run artifact" }
   ],
   "machines": [
     {
@@ -79,6 +85,18 @@
       "moves": [
         { "from": "idle", "to": "recording", "why": "Record is pressed; the saved combination is released and every key press is consumed", "by": "app" },
         { "from": "recording", "to": "idle", "why": "a valid combination is pressed and saved at once, or Esc, Delete, Clear, closing Settings or the panel ends it", "by": "app" }
+      ]
+    },
+    {
+      "name": "a desktop check",
+      "in": "desktop",
+      "about": "One press of Check desk in the desktop app: the eye finder loads, the camera opens, reads the eyes and closes",
+      "states": ["camera off", "starting", "reading"],
+      "moves": [
+        { "from": "camera off", "to": "starting", "why": "Check desk is pressed; the bundled eye finder loads and the camera is asked for", "by": "desktop" },
+        { "from": "starting", "to": "reading", "why": "the camera is allowed and gives frames", "by": "desktop" },
+        { "from": "starting", "to": "camera off", "why": "the camera is denied, missing or not started within eight seconds, or the eye finder cannot start", "by": "desktop" },
+        { "from": "reading", "to": "camera off", "why": "fifteen frames with eyes are read or eight seconds pass, and the result or a reason is shown", "by": "desktop" }
       ]
     },
     {
