@@ -24,7 +24,8 @@ Run `scripts/check.sh` before every pull request. The pull request workflow runs
 
 ## The desktop app
 
-`desktop/` is the Electron and TypeScript app for Windows and Linux; its README says how to build and run it. It has its own gate, run by `.github/workflows/desktop.yml` on a Windows runner: from `desktop/`, `npm ci`, `npm run typecheck`, `npm test`, `npm run fetch-model`, then `npm run build` and `npm run e2e`.
+`desktop/` is the Electron and TypeScript app for Windows and Linux; its README says how to build and run it. Its Windows gate in `.github/workflows/desktop.yml` installs dependencies, type-checks, tests the app and release helpers, fetches the model, builds the installer, checks its packaged files and fuses, and tests the fused app.
 
 - `desktop/src/core/geometry.ts` and `advice.ts` port `Geometry.swift` and `Advice.swift`. Both copies run `Tests/shared/maths-cases.json`: change them together and add a case there.
-- The desktop workflow never publishes. Releases still come only from main through `release.yml`.
+- `desktop.yml` checks the desktop app without publishing. `desktop-release.yml` publishes Windows and Linux downloads for matching `desktop-v*` tags on the desktop branch; Mac releases remain on main through `release.yml`.
+- Release packaging hardens Electron fuses. The existing Electron main-process journey runs against the development app; a separate camera journey exercises the fused packaged app.

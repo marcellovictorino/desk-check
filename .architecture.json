@@ -13,7 +13,7 @@
     { "name": "app resources", "path": "Resources", "about": "The app's Info.plist and its App Sandbox entitlements", "group": "Build and release" },
     { "name": "build scripts", "path": "scripts", "about": "Builds and signs DeskCheck.app, the desk-check command, the next-version rule, the after-release checks and a local formula test", "group": "Build and release" },
     { "name": "Homebrew formula", "path": "Formula", "about": "Builds the app on the person's Mac during brew install", "group": "Build and release" },
-    { "name": "release workflow", "path": ".github/workflows", "about": "Runs the project gate and Gitleaks history scan on every pull request, and publishes a release for each merge to main that holds a feat, fix or breaking commit once both checks pass, then checks the release and the tap's formula; a separate desktop workflow builds and tests the Windows app without publishing", "group": "Build and release" },
+    { "name": "release workflow", "path": ".github/workflows", "about": "Runs the project gate and Gitleaks history scan, publishes Mac releases from main and updates the tap; separate desktop workflows test the app and publish verified Windows and Linux downloads from desktop tags", "group": "Build and release" },
     { "name": "tests", "path": "Tests", "about": "Core unit tests, the maths cases shared with the desktop app, offscreen view pictures, a sandbox probe and checks of the built app and command", "group": "Checks" },
     { "name": "desktop", "path": "desktop", "about": "The Electron and TypeScript app for Windows and Linux: Check desk in a tray flyout on Windows or a window elsewhere, the bundled eye finder, a port of the eye maths and advice, and the offline lock", "group": "Desktop app" }
   ],
@@ -40,7 +40,7 @@
     { "from": "release workflow", "to": "build scripts", "why": "works out the next version from commits, and runs scripts/check.sh as the macOS gate" },
     { "from": "release workflow", "to": "Gitleaks Action", "why": "scans repository history for secrets in CI" },
     { "from": "release workflow", "to": "tests", "why": "scripts/check.sh runs the unit tests and the built-app checks on a macOS runner" },
-    { "from": "release workflow", "to": "GitHub releases", "why": "publishes the release with generated notes, then checks it is published, latest and has notes" },
+    { "from": "release workflow", "to": "GitHub releases", "why": "publishes Mac releases as latest and tagged desktop downloads with checksums, attestations and release notes" },
     { "from": "release workflow", "to": "Homebrew tap", "why": "starts the tap's update run, then checks its formula downloads this release with a matching checksum" },
     { "from": "Homebrew tap", "to": "GitHub releases", "why": "picks up new releases on its own schedule as a backup" },
     { "from": "tests", "to": "core", "why": "unit tests of geometry, advice, Live, presets and settings" },
@@ -50,7 +50,7 @@
     { "from": "tests", "to": "camera", "why": "lists any camera still in use" },
     { "from": "desktop", "to": "desktop webcam", "why": "asks permission, samples frames and finds the iris centres and head turn" },
     { "from": "desktop", "to": "tests", "why": "its unit tests run the maths cases in Tests/shared that the Swift tests also run" },
-    { "from": "release workflow", "to": "desktop", "why": "type-checks, tests and builds the Windows installer on a Windows runner, keeping it as a run artifact" }
+    { "from": "release workflow", "to": "desktop", "why": "type-checks, tests and packages Windows and Linux builds, checks fuses and scans the Windows installer before publication" }
   ],
   "machines": [
     {
