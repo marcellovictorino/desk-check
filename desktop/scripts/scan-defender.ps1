@@ -10,33 +10,48 @@ if (-not $scanner) {
   if (Test-Path $fallback) { $scanner = $fallback }
 }
 if (-not $scanner) {
-  'Microsoft Defender scan unavailable: MpCmdRun.exe was not found on the runner.' | Set-Content -Encoding utf8 defender-notes.txt
+  '- Microsoft Defender scan unavailable: MpCmdRun.exe was not found on the runner.' | Set-Content -Encoding utf8 defender-notes.txt
   exit 0
 }
 & $scanner -SignatureUpdate
 $update = $LASTEXITCODE
-if ($update -eq 0) { $notes += 'Signature update: succeeded.' }
-else { $notes += "Signature update: unavailable or failed (exit $update)." }
+if ($update -eq 0) { $notes += '- Signature update: succeeded.' }
+else { $notes += "- Signature update: unavailable or failed (exit $update)." }
 $status = $null
 try {
   $status = Get-MpComputerStatus -ErrorAction Stop
   $version = $status.AntivirusSignatureVersion
   if (-not $version) { $version = 'unavailable' }
 } catch { $version = 'unavailable' }
-$notes += "Signature version: $version."
+$notes += "- Signature version: $version."
 $installer = @(Get-ChildItem release/Desk-Check-Setup-*.exe)
 if ($installer.Count -ne 1) { throw 'Expected exactly one Windows installer.' }
 foreach ($target in @($installer[0].FullName, (Resolve-Path 'release/win-unpacked').Path)) {
-  & $scanner -Scan -ScanType 3 -File $target
+  $name = Split-Path $target -Leaf
+  $started = Get-Date
+  $output = (& $scanner -Scan -ScanType 3 -File $target 2>&1 | Out-String)
   $result = $LASTEXITCODE
+  Write-Host $output
+  # MpCmdRun exits 0 after it removes a detection too, so exit status alone never proves a clean scan.
+  $detections = @()
+  try {
+    $detections = @(Get-MpThreatDetection -ErrorAction Stop | Where-Object {
+        $_.InitialDetectionTime -ge $started -and ($_.Resources | Where-Object { $_ -like "*$target*" })
+      })
+  } catch { }
+  if ($detections.Count -gt 0 -or $output -match 'found [1-9]\d* threat') {
+    throw "Microsoft Defender detected a threat in ${name}; the release is stopped."
+  }
   if ($result -eq 2 -and $status -and $status.AntivirusEnabled -eq $false) {
-    $notes += "Scan of $(Split-Path $target -Leaf): unavailable; Defender antivirus is disabled (exit 2)."
+    $notes += "- Scan of ${name}: unavailable; Defender antivirus is disabled (exit 2)."
   } elseif ($result -eq 2) {
     throw "Microsoft Defender returned exit 2 for ${target}: malware or a scanning error requires investigation."
+  } elseif ($result -eq 0 -and $output -match 'found no threats') {
+    $notes += "- Scan of ${name}: no threats found."
   } elseif ($result -eq 0) {
-    $notes += "Scan of $(Split-Path $target -Leaf): completed (exit 0; malware may have been remediated)."
+    $notes += "- Scan of ${name}: finished without a clean confirmation (exit 0); not reported as clean."
   } else {
-    $notes += "Scan of $(Split-Path $target -Leaf): unavailable or failed (exit $result)."
+    $notes += "- Scan of ${name}: unavailable or failed (exit $result)."
   }
 }
 $notes | Set-Content -Encoding utf8 defender-notes.txt

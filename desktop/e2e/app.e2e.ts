@@ -4,24 +4,67 @@
 //
 // Runs the built app with Chromium's stand-in camera, a moving test picture with no face in it, so
 // a check goes through the real camera code and the real eye finder and must answer No face found.
-// DESK_CHECK_APP names a packaged app to test; without it the test runs dist/ with Electron.
+// Without DESK_CHECK_APP the test runs dist/ with Electron and covers everything. DESK_CHECK_APP names
+// the fused packaged app: Playwright's own Electron launch needs the inspector fuse, which the release
+// turns off, so that app is started with a debugging port and the page's journeys attach over it. The
+// journeys that read the main process (window placement, the session's request block, closing the
+// flyout) cannot attach that way and stay on the development app.
 import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import { after, before, test } from "node:test";
-import { _electron as electron, type ElectronApplication, type Page } from "playwright";
+import { after, before, test, type TestContext } from "node:test";
+import { _electron as electron, chromium, type Browser, type ElectronApplication, type Page } from "playwright";
 import { cameraDidNotStart, noFace, starting } from "../src/core/outcome.ts";
 
 const here = path.join(import.meta.dirname, "..");
 const packaged = process.env.DESK_CHECK_APP;
 const cameraArgs = ["--use-fake-device-for-media-stream", ...(process.env.DESK_CHECK_E2E_ARGS?.split(" ").filter(Boolean) ?? [])];
 
-let app: ElectronApplication;
+let app: ElectronApplication | undefined;
 let page: Page;
+let child: ChildProcess | undefined;
+let browser: Browser | undefined;
+let profile: string | undefined;
+
+/** Starts the fused app with a debugging port and returns its first page. */
+async function attachToPackagedApp(executable: string): Promise<Page> {
+  profile = await mkdtemp(path.join(os.tmpdir(), "desk-check-fused-e2e-"));
+  const args = ["--remote-debugging-port=0", ...cameraArgs, `--user-data-dir=${profile}`];
+  if (process.platform === "linux") args.push("--no-sandbox");
+  const started = spawn(executable, args, { stdio: ["ignore", "ignore", "pipe"] });
+  child = started;
+  const endpoint = await new Promise<string>((resolve, reject) => {
+    let output = "";
+    const timer = setTimeout(() => reject(new Error(`No debugging endpoint: ${output}`)), 30_000);
+    started.once("error", (error) => { clearTimeout(timer); reject(error); });
+    started.once("exit", (code, signal) => { clearTimeout(timer); reject(new Error(`App exited ${code ?? signal}: ${output}`)); });
+    started.stderr!.on("data", (chunk: Buffer) => {
+      output += chunk.toString();
+      const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(output);
+      if (match) { clearTimeout(timer); resolve(match[1]!); }
+    });
+  });
+  browser = await chromium.connectOverCDP(endpoint);
+  const context = browser.contexts()[0];
+  assert.ok(context, "the packaged app exposes a browser context");
+  return context.pages()[0] ?? (await context.waitForEvent("page", { timeout: 30_000 }));
+}
+
+/** Skips a journey that needs the main process when the app under test is the fused one. */
+function needsMainProcess(t: TestContext): ElectronApplication | undefined {
+  if (!app) t.skip("reads the main process; runs on the development app");
+  return app;
+}
 
 before(async () => {
-  app = await electron.launch(
-    packaged ? { executablePath: packaged, args: cameraArgs } : { args: [here, ...cameraArgs], cwd: here },
-  );
+  if (packaged) {
+    page = await attachToPackagedApp(packaged);
+    await page.waitForSelector("#check");
+    return;
+  }
+  app = await electron.launch({ args: [here, ...cameraArgs], cwd: here });
   page = await app.firstWindow();
   if (process.platform !== "win32") {
     // Keep the window off the screens of whoever runs the test; it still renders and runs as shown.
@@ -35,6 +78,13 @@ before(async () => {
 
 after(async () => {
   await app?.close();
+  await browser?.close();
+  if (child?.pid && child.exitCode === null && child.signalCode === null) {
+    const exited = new Promise((resolve) => child!.once("exit", resolve));
+    child.kill();
+    await exited;
+  }
+  if (profile) await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 test("the panel opens with Check desk and the camera off", async () => {
@@ -42,9 +92,11 @@ test("the panel opens with Check desk and the camera off", async () => {
   assert.equal(await page.isEnabled("#check"), true);
 });
 
-test("on Windows the panel is a flyout beside the tray, elsewhere a window", async () => {
+test("on Windows the panel is a flyout beside the tray, elsewhere a window", async (t) => {
+  const main = needsMainProcess(t);
+  if (!main) return;
   await page.waitForTimeout(500);
-  const frame = await app.evaluate(({ BrowserWindow, screen }) => {
+  const frame = await main.evaluate(({ BrowserWindow, screen }) => {
     const win = BrowserWindow.getAllWindows()[0]!;
     const work = screen.getDisplayMatching(win.getBounds()).workArea;
     return { platform: process.platform, visible: win.isVisible(), bounds: win.getBounds(), work };
@@ -127,8 +179,10 @@ test("the panel's content policy stops requests to the internet", async () => {
   assert.deepEqual(outcome.violations.sort(), ["connect-src https://example.com/data", "img-src https://example.com/picture.png"]);
 });
 
-test("requests outside the app's files are cancelled for the whole session, not only by the page's policy", async () => {
-  const result = await app.evaluate(async ({ session }) =>
+test("requests outside the app's files are cancelled for the whole session, not only by the page's policy", async (t) => {
+  const main = needsMainProcess(t);
+  if (!main) return;
+  const result = await main.evaluate(async ({ session }) =>
     session.defaultSession.fetch("https://example.com/").then(
       (r) => `loaded ${r.status}`,
       (e: Error) => e.message,
@@ -260,7 +314,9 @@ test("on Windows, closing the flyout (Alt+F4) keeps it for the tray icon", async
     t.skip("closing the window quits Desk Check where there is no tray");
     return;
   }
-  const after = await app.evaluate(async ({ BrowserWindow }) => {
+  const main = needsMainProcess(t);
+  if (!main) return;
+  const after = await main.evaluate(async ({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0]!;
     win.show();
     // Runs after the app's own close handler, so it sees whether that handler kept the window.

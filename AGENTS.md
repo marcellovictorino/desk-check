@@ -28,4 +28,4 @@ Run `scripts/check.sh` before every pull request. The pull request workflow runs
 
 - `desktop/src/core/geometry.ts` and `advice.ts` port `Geometry.swift` and `Advice.swift`. Both copies run `Tests/shared/maths-cases.json`: change them together and add a case there.
 - `desktop.yml` checks the desktop app without publishing. `desktop-release.yml` publishes Windows and Linux downloads for matching `desktop-v*` tags on the desktop branch; Mac releases remain on main through `release.yml`.
-- Release packaging hardens Electron fuses. The existing Electron main-process journey runs against the development app; a separate camera journey exercises the fused packaged app.
+- Release packaging hardens Electron fuses. The end-to-end journey `desktop/e2e/app.e2e.ts` runs against the development app, and `npm run e2e:fused` runs its page journeys (camera check, offline content policy, eight-second camera limit) on the fused packaged app over a debugging port; the journeys that read the main process stay on the development app.

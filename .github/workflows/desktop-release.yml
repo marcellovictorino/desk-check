@@ -160,13 +160,14 @@ jobs:
           cat > notes.txt <<'EOF'
           Desk Check is free, open-source software under the MIT licence, provided "as is", without warranty of any kind. It gives ergonomic suggestions, not medical advice. It runs entirely on your computer: it sends no data and stores no camera images. Use it at your own risk.
 
-          The Windows installer is unsigned and may be blocked by SmartScreen or workplace policy. Electron does not support embedded ASAR integrity validation on Linux, even when its fuse is enabled.
+          The Windows installer is unsigned. SmartScreen may show "Windows protected your PC": choose More info, then Run anyway, after checking the hash below. Workplace policy may block it; your IT team can allow this version by its SHA-256 hash. Electron does not support embedded ASAR integrity validation on Linux, even when its fuse is enabled.
 
           ## Verify your download
 
-          On Windows, run `Get-FileHash .\Desk-Check-Setup-*.exe -Algorithm SHA256` and compare it with SHA256SUMS.txt. On Linux, run `sha256sum -c SHA256SUMS.txt` after downloading all listed files. With GitHub CLI installed, verify each file with `gh attestation verify <file> -R marcellovictorino/desk-check`.
+          On Windows, run `Get-FileHash .\Desk-Check-Setup-*.exe -Algorithm SHA256` and compare it with SHA256SUMS.txt. On Linux, run `sha256sum -c --ignore-missing SHA256SUMS.txt` in the folder holding the AppImage and SHA256SUMS.txt. With GitHub CLI installed, verify each file with `gh attestation verify <file> -R marcellovictorino/desk-check`.
 
           ## Microsoft Defender
+
           EOF
           cat release/defender-notes.txt >> notes.txt
       - name: Attest the release files

@@ -1,7 +1,7 @@
 {
   "name": "desk-check-desktop",
   "productName": "Desk Check",
-  "version": "0.1.0",
+  "version": "0.1.0-rc.1",
   "description": "Desk Check for Windows and Linux: reads where your eyes are through the webcam and says how to move your screen.",
   "license": "MIT",
   "author": "Desk Check contributors",
@@ -14,7 +14,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"test/*.test.ts\"",
     "e2e": "node --test --test-concurrency=1 \"e2e/*.e2e.ts\"",
-    "e2e:fused": "node --test e2e/fused.e2e.mjs",
+    "e2e:fused": "node --test --test-concurrency=1 e2e/app.e2e.ts",
     "start": "npm run build && electron .",
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
     "dist:dir": "npm run build && electron-builder --dir --publish never"
