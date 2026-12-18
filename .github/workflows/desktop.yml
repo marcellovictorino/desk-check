@@ -38,6 +38,8 @@ jobs:
         run: npm test
       - name: Release tag tests
         run: node --test test/release-tag.test.mjs
+      - name: Disclaimer and licence tests
+        run: node --test test/disclaimer.test.mjs
       - name: Fetch and check the face model
         run: npm run fetch-model
       - name: Build the app

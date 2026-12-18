@@ -64,8 +64,11 @@
     },
     "nsis": {
       "artifactName": "Desk-Check-Setup-${version}.${ext}",
-      "oneClick": true,
-      "perMachine": false
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": false,
+      "license": "build/license.txt"
     },
     "linux": {
       "target": [
