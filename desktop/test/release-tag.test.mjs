@@ -1,4 +1,4 @@
-// Intent: desktop release tags must match the package version and point to the desktop branch.
+// Intent: desktop release tags must match the package version and point to the win-linux branch.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -20,13 +20,13 @@ writeFileSync(path.join(repo, "package.json"), '{"version":"0.1.0-rc.1"}\n');
 git(repo, "add", "package.json");
 git(repo, "commit", "--quiet", "-m", "Release candidate");
 const desktop = git(repo, "rev-parse", "HEAD");
-git(repo, "update-ref", "refs/remotes/origin/desktop", desktop);
+git(repo, "update-ref", "refs/remotes/origin/win-linux", desktop);
 writeFileSync(path.join(repo, "package.json"), '{"version":"0.1.0"}\n');
 git(repo, "commit", "--quiet", "-am", "Unmerged change");
 const unmerged = git(repo, "rev-parse", "HEAD");
 const check = (tag, commit) => spawnSync(process.execPath, [validator, tag, commit, "package.json"], { cwd: repo, encoding: "utf8" });
 
-test("the release candidate on desktop is accepted", () => {
+test("the release candidate on win-linux is accepted", () => {
   const result = check("desktop-v0.1.0-rc.1", desktop);
   assert.equal(result.status, 0, result.stderr);
 });
@@ -37,7 +37,7 @@ test("a tag with a different version is rejected", () => {
   assert.match(result.stderr, /Tag does not match package version/);
 });
 
-test("a commit not on desktop is rejected even when its version matches", () => {
+test("a commit not on win-linux is rejected even when its version matches", () => {
   const result = check("desktop-v0.1.0", unmerged);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /merge-base/);
