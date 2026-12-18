@@ -137,7 +137,7 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      # gh release create --verify-tag reads the tag from a git repository, so this job needs a checkout.
+      # gh finds the repository from the checkout's git remote, so the publish and download steps need a checkout.
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
