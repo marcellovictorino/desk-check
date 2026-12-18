@@ -26,21 +26,21 @@ try {
 $notes += "- Signature version: $version."
 $installer = @(Get-ChildItem release/Desk-Check-Setup-*.exe)
 if ($installer.Count -ne 1) { throw 'Expected exactly one Windows installer.' }
-# The first hosted run reported the NSIS installer as "was skipped" while scanning win-unpacked beside
-# it. This is a throwaway runner, so log the settings that can make Defender skip a file and turn
-# archive scanning on and lift exclusions that cover the release folder before scanning.
+# Hosted runners may make Defender skip the NSIS installer. A throwaway CI runner lifts the archive
+# and exclusion settings that cause it before scanning; on anyone else's computer they are only logged.
+$ci = $env:GITHUB_ACTIONS -eq 'true'
 try {
   $prefs = Get-MpPreference -ErrorAction Stop
   Write-Host "Defender settings before the scan: DisableArchiveScanning=$($prefs.DisableArchiveScanning); ExclusionPath=$($prefs.ExclusionPath -join ';'); ExclusionExtension=$($prefs.ExclusionExtension -join ';')"
-  Set-MpPreference -DisableArchiveScanning $false -ErrorAction Stop
+  if ($ci) { Set-MpPreference -DisableArchiveScanning $false -ErrorAction Stop }
   $release = (Resolve-Path 'release').Path
   foreach ($excluded in @($prefs.ExclusionPath)) {
-    if ($excluded -and $release.StartsWith($excluded.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) {
+    if ($ci -and $excluded -and $release.StartsWith($excluded.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) {
       Remove-MpPreference -ExclusionPath $excluded -ErrorAction Stop
       Write-Host "Removed Defender exclusion $excluded"
     }
   }
-  if (@($prefs.ExclusionExtension) -contains 'exe' -or @($prefs.ExclusionExtension) -contains '.exe') {
+  if ($ci -and (@($prefs.ExclusionExtension) -contains 'exe' -or @($prefs.ExclusionExtension) -contains '.exe')) {
     Remove-MpPreference -ExclusionExtension $prefs.ExclusionExtension -ErrorAction Stop
     Write-Host 'Removed Defender extension exclusions'
   }
