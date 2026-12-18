@@ -13,7 +13,7 @@ on:
       - ".github/workflows/desktop-release.yml"
       - ".github/workflows/desktop.yml"
   push:
-    branches: [desktop]
+    branches: [win-linux]
   workflow_dispatch:
 
 permissions:
@@ -110,7 +110,7 @@ jobs:
       - name: Keep the installer
         # A fork's pull request runs code nobody here has reviewed, so this workflow keeps no installer
         # from it. That run uses the fork's copy of this file, which can drop this condition, so it is
-        # no guard: the guard is installing only from runs of the desktop branch, as the README says.
+        # no guard: the guard is installing only from runs of the win-linux branch.
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v7
         with:

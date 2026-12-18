@@ -64,7 +64,7 @@ can confirm who built the files.
 ## Build checks
 
 Each release is produced by a public workflow from a `desktop-v<version>` tag, which must sit on
-the project's `desktop` branch. The workflow:
+the project's `win-linux` branch. The workflow:
 
 1. runs the type-check, the unit tests and an end-to-end test of the built app;
 2. writes `SHA256SUMS.txt` for every release file;

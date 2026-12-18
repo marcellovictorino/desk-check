@@ -17,12 +17,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Verify the tag and desktop branch
+      - name: Verify the tag and win-linux branch
         env:
           TAG: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}
         run: |
-          git fetch origin desktop:refs/remotes/origin/desktop
+          git fetch origin win-linux:refs/remotes/origin/win-linux
           node --test desktop/test/release-tag.test.mjs
           node desktop/scripts/validate-release-tag.mjs "$TAG" "$COMMIT"
 
