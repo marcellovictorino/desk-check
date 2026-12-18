@@ -13,13 +13,12 @@ if (-not $scanner) {
   '- Microsoft Defender scan unavailable: MpCmdRun.exe was not found on the runner.' | Set-Content -Encoding utf8 defender-notes.txt
   exit 0
 }
-& $scanner -SignatureUpdate
-$update = $LASTEXITCODE
-if ($update -ne 0) {
-  # A hosted runner may be installing its own update (0x80070652); one retry after a pause.
-  Start-Sleep -Seconds 60
+# A hosted runner may be installing its own update (0x80070652), so retry after a pause.
+for ($try = 1; $try -le 3; $try++) {
   & $scanner -SignatureUpdate
   $update = $LASTEXITCODE
+  if ($update -eq 0) { break }
+  if ($try -lt 3) { Start-Sleep -Seconds 60 }
 }
 if ($update -eq 0) { $notes += '- Signature update: succeeded.' }
 else { $notes += "- Signature update: unavailable or failed (exit $update)." }
@@ -35,13 +34,15 @@ if ($installer.Count -ne 1) { throw 'Expected exactly one Windows installer.' }
 # Hosted runners may make Defender skip the NSIS installer. A throwaway CI runner lifts the archive
 # and exclusion settings that cause it before scanning; on anyone else's computer they are only logged.
 $ci = $env:GITHUB_ACTIONS -eq 'true'
+$work = Join-Path $env:SystemDrive 'desk-check-scan'
 try {
   $prefs = Get-MpPreference -ErrorAction Stop
   Write-Host "Defender settings before the scan: DisableArchiveScanning=$($prefs.DisableArchiveScanning); ExclusionPath=$($prefs.ExclusionPath -join ';'); ExclusionExtension=$($prefs.ExclusionExtension -join ';')"
   if ($ci) { Set-MpPreference -DisableArchiveScanning $false -ErrorAction Stop }
   $release = (Resolve-Path 'release').Path
   foreach ($excluded in @($prefs.ExclusionPath)) {
-    if ($ci -and $excluded -and $release.StartsWith($excluded.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) {
+    $covers = $excluded -and ($release, $work | Where-Object { $_.StartsWith($excluded.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase) })
+    if ($ci -and $covers) {
       Remove-MpPreference -ExclusionPath $excluded -ErrorAction Stop
       Write-Host "Removed Defender exclusion $excluded"
     }
@@ -51,27 +52,44 @@ try {
     Write-Host 'Removed Defender extension exclusions'
   }
 } catch { Write-Host "Could not read or change Defender settings: $($_.Exception.Message)" }
-# Defender may skip an installer on the runner's data drive, so the installer is also scanned as a copy
-# on the system drive, and as the files inside it, which is what the installer puts on a computer.
-$work = Join-Path $env:SystemDrive 'desk-check-scan'
-New-Item -ItemType Directory -Force -Path $work | Out-Null
-$copy = Join-Path $work $installer[0].Name
+# The scan counts as clean only where Defender is shown to read the folder: the runner image excludes
+# whole drives, and a path Defender was told to skip also prints "found no threats". On the CI runner the
+# folder must hold no exclusion and must detect a runtime-built EICAR test file (never stored in the repository).
+$copyFolder = Join-Path $work 'installer'
+New-Item -ItemType Directory -Force -Path $copyFolder | Out-Null
+$copy = Join-Path $copyFolder $installer[0].Name
 Copy-Item $installer[0].FullName $copy
-$extracted = Join-Path $work 'installer-contents'
-$sevenZip = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source
-if (-not $sevenZip) { $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe' }
-if (-not (Test-Path $sevenZip)) { throw '7-Zip is needed to extract the installer for scanning and was not found.' }
-& $sevenZip x $copy "-o$extracted" -y | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Could not extract the installer for scanning.' }
+$publishedHash = (Get-FileHash $installer[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+if ((Get-FileHash $copy -Algorithm SHA256).Hash.ToLowerInvariant() -ne $publishedHash) { throw 'The installer copy differs from the installer.' }
+$canaryName = 'desk-check-canary.exe'
+function Test-DefenderReads([string]$folder) {
+  if (-not $ci) { return $false }
+  try {
+    $now = Get-MpPreference -ErrorAction Stop
+    foreach ($excluded in @($now.ExclusionPath)) {
+      if ($excluded -and ((Resolve-Path $folder).Path).StartsWith($excluded.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) { return $false }
+    }
+    if ($now.DisableArchiveScanning) { return $false }
+  } catch { return $false }
+  $canary = Join-Path $folder $canaryName
+  $since = Get-Date
+  try {
+    [IO.File]::WriteAllText($canary, ('X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'))
+    $out = (& $scanner -Scan -ScanType 3 -File $canary 2>&1 | Out-String)
+    $seen = @(Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object {
+        $_.InitialDetectionTime -ge $since -and ($_.Resources | Where-Object { $_ -like "*$canaryName*" })
+      })
+    return ($seen.Count -gt 0 -or $out -match 'found [1-9]\d* threat')
+  } catch { return $false } finally { Remove-Item $canary -Force -ErrorAction SilentlyContinue }
+}
 $targets = @(
-  @{ Path = $installer[0].FullName; Label = $installer[0].Name },
-  @{ Path = $copy; Label = "copy of $($installer[0].Name) on $($env:SystemDrive)" },
-  @{ Path = $extracted; Label = "files extracted from $($installer[0].Name)" },
-  @{ Path = (Resolve-Path 'release/win-unpacked').Path; Label = 'win-unpacked' }
+  @{ Path = $copyFolder; Scan = $copy; Label = "$($installer[0].Name) (a copy on $($env:SystemDrive) with SHA-256 $publishedHash)" },
+  @{ Path = (Resolve-Path 'release/win-unpacked').Path; Scan = (Resolve-Path 'release/win-unpacked').Path; Label = 'win-unpacked' }
 )
 foreach ($item in $targets) {
-  $target = $item.Path
+  $target = $item.Scan
   $name = $item.Label
+  $reads = Test-DefenderReads $item.Path
   $started = Get-Date
   $output = (& $scanner -Scan -ScanType 3 -File $target 2>&1 | Out-String)
   $result = $LASTEXITCODE
@@ -80,8 +98,8 @@ foreach ($item in $targets) {
   $detections = @()
   try {
     $detections = @(Get-MpThreatDetection -ErrorAction Stop | Where-Object {
-        $_.InitialDetectionTime -ge $started -and ($_.Resources | Where-Object { $_ -like "*$target*" })
-      })
+        $_.InitialDetectionTime -ge $started -and -not ($_.Resources | Where-Object { $_ -like "*$canaryName*" })
+      } | Where-Object { $_.Resources | Where-Object { $_ -like "*$target*" } })
   } catch { }
   if ($detections.Count -gt 0 -or $output -match 'found [1-9]\d* threat') {
     throw "Microsoft Defender detected a threat in ${name}; the release is stopped."
@@ -90,8 +108,10 @@ foreach ($item in $targets) {
     $notes += "- Scan of ${name}: unavailable; Defender antivirus is disabled (exit 2)."
   } elseif ($result -eq 2) {
     throw "Microsoft Defender returned exit 2 for ${target}: malware or a scanning error requires investigation."
+  } elseif ($result -eq 0 -and $output -match 'found no threats' -and $reads) {
+    $notes += "- Scan of ${name}: no threats found; Defender detected a test file in the same folder, so the folder was read."
   } elseif ($result -eq 0 -and $output -match 'found no threats') {
-    $notes += "- Scan of ${name}: no threats found."
+    $notes += "- Scan of ${name}: not confirmed; Defender reported no threats but did not detect a test file in the same folder."
   } elseif ($result -eq 0 -and $output -match 'was skipped') {
     $notes += "- Scan of ${name}: skipped by Microsoft Defender (exit 0); not reported as clean."
   } elseif ($result -eq 0) {
