@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 // Intent: the install disclaimer and licence reach every place a person decides to install.
-// The required wording, typed once: it must reach every place a person decides to install.
 const disclaimer =
   'Desk Check is free, open-source software under the MIT licence, provided "as is", without warranty of any kind. It gives ergonomic suggestions, not medical advice. It runs entirely on your computer: it sends no data and stores no camera images. Use it at your own risk.';
 

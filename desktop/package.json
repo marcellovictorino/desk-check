@@ -71,6 +71,7 @@
       "license": "build/license.txt"
     },
     "linux": {
+      "artifactName": "Desk-Check-${version}.${ext}",
       "target": [
         "AppImage"
       ],

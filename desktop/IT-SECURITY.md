@@ -17,13 +17,16 @@ application-control policy such as AppLocker. It is built for a hash rule:
 
 | File | Rule | Per version |
 | --- | --- | --- |
-| `Desk-Check-Setup-<version>.exe` | Hash rule (SHA-256) for the installer | New rule for every release |
-| `Desk Check.exe` in the install folder | Hash rule (SHA-256) for the installed program | New rule for every release |
+| `Desk-Check-Setup-<version>.exe` | File hash rule for the installer | New rule for every release |
+| `Desk Check.exe` in the install folder | File hash rule for the installed program | New rule for every release |
+| `Uninstall Desk Check.exe` in the install folder | File hash rule for the uninstaller | New rule for every release; the next version's installer runs the old uninstaller first |
 
-Both hashes for a version come from the release page. The installer's hash is in
-`SHA256SUMS.txt`; read `Desk Check.exe`'s with `Get-FileHash` on a test install. Each release
-is built in public from a tag and carries a build attestation (below), so IT can confirm who built
-the files.
+First check the installer against its line in `SHA256SUMS.txt` and with
+`gh attestation verify` (below). Then create the rules from the verified files themselves: AppLocker
+and Windows Defender Application Control compute their own Authenticode hash for executables,
+which is not the flat SHA-256 in `SHA256SUMS.txt`. Install once on a test PC to get the program and
+the uninstaller. Each release is built in public from a tag and carries a build attestation, so IT
+can confirm who built the files.
 
 ## Install
 
@@ -55,7 +58,7 @@ the files.
 ## Storage
 
 - No camera images and no readings are saved. The app has no settings file in this version.
-- Like any Electron app, it may keep ordinary session files under `%APPDATA%`. Uninstalling
+- Like any Electron app, it may keep ordinary session files under `%APPDATA%\Desk Check`. Uninstalling
   removes the program; those files can be deleted by hand.
 
 ## Build checks

@@ -9,6 +9,8 @@ on:
     paths:
       - "desktop/**"
       - "Tests/shared/**"
+      - "LICENSE"
+      - ".github/workflows/desktop-release.yml"
       - ".github/workflows/desktop.yml"
   push:
     branches: [desktop]
@@ -76,6 +78,19 @@ jobs:
           $bitmap.Save("$PWD\release\tray-flyout.png", [System.Drawing.Imaging.ImageFormat]::Png)
           Stop-Process -Id $app.Id -Force
           Get-Process -Name "Desk Check" -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Install silently for the current user
+        # Hosted runners run as an administrator, so this proves the per-user folder and the installed
+        # files, not the standard-user case.
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem release/Desk-Check-Setup-*.exe).FullName
+          Start-Process -FilePath $setup -ArgumentList '/S', '/currentuser' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Desk Check'
+          Get-ChildItem $dir | Select-Object Name | Format-Table | Out-String | Write-Host
+          foreach ($name in 'Desk Check.exe', 'Uninstall Desk Check.exe') {
+            if (-not (Test-Path (Join-Path $dir $name))) { throw "$name missing from $dir" }
+          }
+          Start-Process -FilePath (Join-Path $dir 'Uninstall Desk Check.exe') -ArgumentList '/S', '/currentuser' -Wait
       - name: Keep the installer
         # A fork's pull request runs code nobody here has reviewed, so this workflow keeps no installer
         # from it. That run uses the fork's copy of this file, which can drop this condition, so it is

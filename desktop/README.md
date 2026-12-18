@@ -76,7 +76,7 @@ If your computer belongs to your employer and blocks the installer, send your IT
 
 3. Linux shows no warning step. An AppImage needs FUSE 2 to start; if it will not,
    run it with `--appimage-extract-and-run`.
-4. To remove it, delete the file. Electron may also leave browser-style session files, never camera images, in `~/.config`; delete that folder too if you want it gone.
+4. To remove it, delete the file. Electron may also leave browser-style session files, never camera images, in `~/.config/Desk Check`; delete that folder too if you want it gone.
 
 ## Verify your download
 
