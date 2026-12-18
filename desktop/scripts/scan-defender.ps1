@@ -15,6 +15,12 @@ if (-not $scanner) {
 }
 & $scanner -SignatureUpdate
 $update = $LASTEXITCODE
+if ($update -ne 0) {
+  # A hosted runner may be installing its own update (0x80070652); one retry after a pause.
+  Start-Sleep -Seconds 60
+  & $scanner -SignatureUpdate
+  $update = $LASTEXITCODE
+}
 if ($update -eq 0) { $notes += '- Signature update: succeeded.' }
 else { $notes += "- Signature update: unavailable or failed (exit $update)." }
 $status = $null
@@ -45,8 +51,27 @@ try {
     Write-Host 'Removed Defender extension exclusions'
   }
 } catch { Write-Host "Could not read or change Defender settings: $($_.Exception.Message)" }
-foreach ($target in @($installer[0].FullName, (Resolve-Path 'release/win-unpacked').Path)) {
-  $name = Split-Path $target -Leaf
+# Defender may skip an installer on the runner's data drive, so the installer is also scanned as a copy
+# on the system drive, and as the files inside it, which is what the installer puts on a computer.
+$work = Join-Path $env:SystemDrive 'desk-check-scan'
+New-Item -ItemType Directory -Force -Path $work | Out-Null
+$copy = Join-Path $work $installer[0].Name
+Copy-Item $installer[0].FullName $copy
+$extracted = Join-Path $work 'installer-contents'
+$sevenZip = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source
+if (-not $sevenZip) { $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe' }
+if (-not (Test-Path $sevenZip)) { throw '7-Zip is needed to extract the installer for scanning and was not found.' }
+& $sevenZip x $copy "-o$extracted" -y | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Could not extract the installer for scanning.' }
+$targets = @(
+  @{ Path = $installer[0].FullName; Label = $installer[0].Name },
+  @{ Path = $copy; Label = "copy of $($installer[0].Name) on $($env:SystemDrive)" },
+  @{ Path = $extracted; Label = "files extracted from $($installer[0].Name)" },
+  @{ Path = (Resolve-Path 'release/win-unpacked').Path; Label = 'win-unpacked' }
+)
+foreach ($item in $targets) {
+  $target = $item.Path
+  $name = $item.Label
   $started = Get-Date
   $output = (& $scanner -Scan -ScanType 3 -File $target 2>&1 | Out-String)
   $result = $LASTEXITCODE
