@@ -33,8 +33,9 @@ jobs:
           jobs="$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/1/jobs?per_page=100" --jq '.jobs[]' | jq -s '.')"
           # No-runner job: cancelled, never assigned a runner, no steps started.
           no_runner="$(jq '[.[] | select(.conclusion == "cancelled" and (.runner_name // "") == "" and ((.steps // []) | length) == 0)] | length' <<<"$jobs")"
-          failed="$(jq '[.[] | select(.conclusion == "failure" or .conclusion == "timed_out")] | length' <<<"$jobs")"
-          echo "Run $RUN_ID attempt 1: $no_runner no-runner job(s), $failed failed job(s)."
+          # Any other job that did not succeed or skip is a real problem: leave the run alone.
+          failed="$(jq '[.[] | select(.conclusion != "success" and .conclusion != "skipped" and ((.conclusion == "cancelled" and (.runner_name // "") == "" and ((.steps // []) | length) == 0) | not))] | length' <<<"$jobs")"
+          echo "Run $RUN_ID attempt 1: $no_runner no-runner job(s), $failed other non-passing job(s)."
           if [ "$no_runner" -ge 1 ] && [ "$failed" -eq 0 ]; then
             if [ "${DRY_RUN:-}" = "1" ]; then echo "DECISION: re-run"; exit 0; fi
             gh run rerun "$RUN_ID" --failed
