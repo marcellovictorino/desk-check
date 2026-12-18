@@ -1,0 +1,207 @@
+name: Desktop release
+
+on:
+  push:
+    tags: ['desktop-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Verify the tag and desktop branch
+        env:
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          git fetch origin desktop:refs/remotes/origin/desktop
+          node --test desktop/test/release-tag.test.mjs
+          node desktop/scripts/validate-release-tag.mjs "$TAG" "$COMMIT"
+
+  windows:
+    needs: validate
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run fetch-model
+      - name: Build the development app
+        run: npm run build
+      - name: Test the development app
+        run: npm run e2e
+      - name: Build the Windows installer
+        run: npm run dist:win
+      - name: Read back the packaged fuses
+        env:
+          DESK_CHECK_FUSE_FILE: ${{ github.workspace }}\desktop\release\win-unpacked\Desk Check.exe
+        run: node scripts/check-fuses.mjs "$env:DESK_CHECK_FUSE_FILE"
+      - name: Test the packaged fuses and eye finder
+        env:
+          DESK_CHECK_ASAR: ${{ github.workspace }}\desktop\release\win-unpacked\resources\app.asar
+          DESK_CHECK_FUSE_FILE: ${{ github.workspace }}\desktop\release\win-unpacked\Desk Check.exe
+        run: node --test test/bundle.test.mjs test/fuses.test.mjs
+      - name: Test the fused app
+        env:
+          DESK_CHECK_APP: ${{ github.workspace }}\desktop\release\win-unpacked\Desk Check.exe
+        run: npm run e2e:fused
+      - name: Test the component inventory
+        run: node --test test/sbom.test.mjs
+      - name: Create the component inventory
+        run: node scripts/write-sbom.mjs > sbom.cdx.json
+      - name: Scan the installer and unpacked app
+        shell: pwsh
+        run: ./scripts/scan-defender.ps1
+      - name: Collect Windows release files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path release-assets | Out-Null
+          Copy-Item release/Desk-Check-Setup-*.exe,sbom.cdx.json,defender-notes.txt release-assets/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-windows
+          path: desktop/release-assets/*
+          if-no-files-found: error
+
+  linux:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run fetch-model
+      - name: Build the AppImage
+        run: |
+          npm run build
+          npx electron-builder --linux AppImage --publish never
+      - name: Extract the AppImage for inspection
+        run: |
+          app=$(find "$PWD/release" -maxdepth 1 -name '*.AppImage' -print -quit)
+          test -n "$app"
+          mkdir "$RUNNER_TEMP/desk-check-appimage"
+          cd "$RUNNER_TEMP/desk-check-appimage"
+          "$app" --appimage-extract > /dev/null
+      - name: Verify the packaged fuses and bundled eye finder
+        env:
+          DESK_CHECK_ASAR: ${{ runner.temp }}/desk-check-appimage/squashfs-root/resources/app.asar
+          DESK_CHECK_FUSE_FILE: ${{ runner.temp }}/desk-check-appimage/squashfs-root/desk-check-desktop
+        run: |
+          node scripts/check-fuses.mjs "$DESK_CHECK_FUSE_FILE"
+          node --test test/bundle.test.mjs test/fuses.test.mjs
+      - name: Launch the AppImage under a virtual display
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          app=$(find "$PWD/release" -maxdepth 1 -name '*.AppImage' -print -quit)
+          test -n "$app"
+          DESK_CHECK_APP="$app" xvfb-run -a npm run e2e:fused
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-linux
+          path: desktop/release/*.AppImage
+          if-no-files-found: error
+
+  publish:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-windows
+          path: release
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-linux
+          path: release
+      - name: Check the Mac release remains latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          case "$latest" in v[0-9]*) ;; *) echo "Latest release is not a Mac version: $latest" >&2; exit 1 ;; esac
+      - name: Prepare release files and notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          mkdir assets
+          mv release/*.exe release/*.AppImage release/sbom.cdx.json assets/
+          (cd assets && sha256sum ./*.exe ./*.AppImage ./sbom.cdx.json > SHA256SUMS.txt)
+          cat > notes.txt <<'EOF'
+          Desk Check is free, open-source software under the MIT licence, provided "as is", without warranty of any kind. It gives ergonomic suggestions, not medical advice. It runs entirely on your computer: it sends no data and stores no camera images. Use it at your own risk.
+
+          The Windows installer is unsigned. SmartScreen may show "Windows protected your PC": choose More info, then Run anyway, after checking the hash below. Workplace policy may block it; your IT team can allow this version by its SHA-256 hash. Electron does not support embedded ASAR integrity validation on Linux, even when its fuse is enabled.
+
+          ## Verify your download
+
+          On Windows, run `Get-FileHash .\Desk-Check-Setup-*.exe -Algorithm SHA256` and compare it with SHA256SUMS.txt. On Linux, run `sha256sum -c --ignore-missing SHA256SUMS.txt` in the folder holding the AppImage and SHA256SUMS.txt. With GitHub CLI installed, verify each file with `gh attestation verify <file> -R marcellovictorino/desk-check`.
+
+          ## Microsoft Defender
+
+          EOF
+          cat release/defender-notes.txt >> notes.txt
+      - name: Attest the release files
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: assets/*
+      - name: Attest the component inventory for the installers
+        uses: actions/attest-sbom@v4
+        with:
+          subject-path: |
+            assets/*.exe
+            assets/*.AppImage
+          sbom-path: assets/sbom.cdx.json
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version=${TAG#desktop-v}
+          prerelease=()
+          case "$version" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$TAG" assets/* --title "Desk Check desktop $version" --notes-file notes.txt --latest=false --verify-tag "${prerelease[@]}"
+      - name: Verify the downloaded files and latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          mkdir downloaded
+          gh release download "$TAG" --dir downloaded
+          (cd downloaded && sha256sum -c SHA256SUMS.txt)
+          for file in downloaded/*; do gh attestation verify "$file" -R "$GITHUB_REPOSITORY"; done
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          case "$latest" in v[0-9]*) ;; *) echo "Latest release is not a Mac version: $latest" >&2; exit 1 ;; esac

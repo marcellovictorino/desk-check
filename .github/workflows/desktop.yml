@@ -1,8 +1,8 @@
 name: Desktop
 
 # The Windows and Linux desktop app in desktop/. On a Windows runner it type-checks, runs the unit
-# tests (the shared maths cases included), builds the installer and runs the end-to-end test of the
-# installed app's files. The installer is kept as a run artifact only: this workflow never publishes
+# tests (the shared maths cases included), tests the development app, builds the installer and checks
+# the fused app. The installer is kept as a run artifact only: this workflow never publishes
 # a release, and the Mac release workflow still publishes only from main.
 on:
   pull_request:
@@ -36,14 +36,29 @@ jobs:
         run: npm run typecheck
       - name: Unit tests
         run: npm test
+      - name: Release tag tests
+        run: node --test test/release-tag.test.mjs
       - name: Fetch and check the face model
         run: npm run fetch-model
+      - name: Build the app
+        run: npm run build
+      - name: Component inventory tests
+        run: node --test test/sbom.test.mjs
+      - name: Test the development app
+        run: npm run e2e
       - name: Build the installer
         run: npm run dist:win
-      - name: End-to-end test of the built app
+      - name: Check packaged app fuses
+        run: node scripts/check-fuses.mjs 'release/win-unpacked/Desk Check.exe'
+      - name: Test the packaged fuses and eye finder
+        env:
+          DESK_CHECK_ASAR: ${{ github.workspace }}\desktop\release\win-unpacked\resources\app.asar
+          DESK_CHECK_FUSE_FILE: ${{ github.workspace }}\desktop\release\win-unpacked\Desk Check.exe
+        run: node --test test/bundle.test.mjs test/fuses.test.mjs
+      - name: End-to-end test of the fused app
         env:
           DESK_CHECK_APP: ${{ github.workspace }}\desktop\release\win-unpacked\Desk Check.exe
-        run: npm run e2e
+        run: npm run e2e:fused
       - name: Picture of the tray flyout
         # A picture for people reviewing the change; a hosted runner's desktop may refuse it.
         continue-on-error: true

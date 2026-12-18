@@ -151,6 +151,10 @@ function createTray(): Tray {
   return t;
 }
 
+// The eye finder needs WebGL even on the CPU. A Linux computer without a graphics driver Chromium
+// accepts has none, and then the finder stops after the first frame; software WebGL fixes that.
+if (process.platform === "linux") app.commandLine.appendSwitch("enable-unsafe-swiftshader");
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
