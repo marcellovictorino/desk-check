@@ -12,7 +12,7 @@
     { "name": "app resources", "path": "Resources", "about": "The app's Info.plist and its App Sandbox entitlements", "group": "Build and release" },
     { "name": "build scripts", "path": "scripts", "about": "Builds and signs DeskCheck.app, the desk-check command, the next-version rule, the after-release checks and a local formula test", "group": "Build and release" },
     { "name": "Homebrew formula", "path": "Formula", "about": "Builds the app on the person's Mac during brew install", "group": "Build and release" },
-    { "name": "release workflow", "path": ".github/workflows", "about": "Runs the project gate and Gitleaks history scan on every pull request, and publishes a release for each merge to main that holds a feat, fix or breaking commit once both checks pass, then checks the release and the tap's formula", "group": "Build and release" },
+    { "name": "release workflow", "path": ".github/workflows", "about": "Runs the project gate and Gitleaks history scan on every pull request, and publishes a release for each merge to main that holds a feat, fix or breaking commit once both checks pass, then checks the release and the tap's formula. A watcher re-runs a failed Check or Release once when GitHub gave the macOS job no runner", "group": "Build and release" },
     { "name": "tests", "path": "Tests", "about": "Core unit tests, offscreen view pictures, a sandbox probe and checks of the built app and command", "group": "Checks" }
   ],
   "outside": [
