@@ -9,6 +9,8 @@ on:
     paths:
       - "desktop/**"
       - "Tests/shared/**"
+      - "LICENSE"
+      - ".github/workflows/desktop-release.yml"
       - ".github/workflows/desktop.yml"
   push:
     branches: [desktop]
@@ -38,6 +40,8 @@ jobs:
         run: npm test
       - name: Release tag tests
         run: node --test test/release-tag.test.mjs
+      - name: Disclaimer and licence tests
+        run: node --test test/disclaimer.test.mjs
       - name: Fetch and check the face model
         run: npm run fetch-model
       - name: Build the app
@@ -74,6 +78,35 @@ jobs:
           $bitmap.Save("$PWD\release\tray-flyout.png", [System.Drawing.Imaging.ImageFormat]::Png)
           Stop-Process -Id $app.Id -Force
           Get-Process -Name "Desk Check" -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Picture of the installer's licence page
+        # Launches the installer with its pages, as a person would, so the picture shows the licence
+        # page. A hosted runner's desktop may refuse the capture.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem release/Desk-Check-Setup-*.exe).FullName
+          $installer = Start-Process -FilePath $setup -PassThru
+          Start-Sleep -Seconds 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          $bitmap.Save("$PWD\release\installer-licence-page.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          Stop-Process -Id $installer.Id -Force
+      - name: Install silently for the current user
+        # Hosted runners run as an administrator, so this proves the per-user folder and the installed
+        # files, not the standard-user case.
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem release/Desk-Check-Setup-*.exe).FullName
+          Start-Process -FilePath $setup -ArgumentList '/S', '/currentuser' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Desk Check'
+          Get-ChildItem $dir | Select-Object Name | Format-Table | Out-String | Write-Host
+          foreach ($name in 'Desk Check.exe', 'Uninstall Desk Check.exe') {
+            if (-not (Test-Path (Join-Path $dir $name))) { throw "$name missing from $dir" }
+          }
+          Start-Process -FilePath (Join-Path $dir 'Uninstall Desk Check.exe') -ArgumentList '/S', '/currentuser' -Wait
       - name: Keep the installer
         # A fork's pull request runs code nobody here has reviewed, so this workflow keeps no installer
         # from it. That run uses the fork's copy of this file, which can drop this condition, so it is
@@ -88,6 +121,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: desk-check-windows-flyout-picture
-          path: desktop/release/tray-flyout.png
+          path: |
+            desktop/release/tray-flyout.png
+            desktop/release/installer-licence-page.png
           if-no-files-found: warn
           retention-days: 14
