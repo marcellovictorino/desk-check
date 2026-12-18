@@ -48,6 +48,8 @@ foreach ($target in @($installer[0].FullName, (Resolve-Path 'release/win-unpacke
     throw "Microsoft Defender returned exit 2 for ${target}: malware or a scanning error requires investigation."
   } elseif ($result -eq 0 -and $output -match 'found no threats') {
     $notes += "- Scan of ${name}: no threats found."
+  } elseif ($result -eq 0 -and $output -match 'was skipped') {
+    $notes += "- Scan of ${name}: skipped by Microsoft Defender (exit 0); not reported as clean."
   } elseif ($result -eq 0) {
     $notes += "- Scan of ${name}: finished without a clean confirmation (exit 0); not reported as clean."
   } else {

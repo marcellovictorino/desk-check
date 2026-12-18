@@ -33,7 +33,9 @@ async function attachToPackagedApp(executable: string): Promise<Page> {
   profile = await mkdtemp(path.join(os.tmpdir(), "desk-check-fused-e2e-"));
   const args = ["--remote-debugging-port=0", ...cameraArgs, `--user-data-dir=${profile}`];
   if (process.platform === "linux") args.push("--no-sandbox");
-  const started = spawn(executable, args, { stdio: ["ignore", "ignore", "pipe"] });
+  // Its own process group: an AppImage's launcher starts the app as a child, and killing the launcher
+  // alone leaves that child holding the stderr pipe, so the test run would never end.
+  const started = spawn(executable, args, { stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
   child = started;
   const endpoint = await new Promise<string>((resolve, reject) => {
     let output = "";
@@ -79,11 +81,17 @@ before(async () => {
 after(async () => {
   await app?.close();
   await browser?.close();
-  if (child?.pid && child.exitCode === null && child.signalCode === null) {
-    const exited = new Promise((resolve) => child!.once("exit", resolve));
-    child.kill();
+  if (child?.pid) {
+    const exited = child.exitCode === null && child.signalCode === null ? new Promise((resolve) => child!.once("exit", resolve)) : undefined;
+    try {
+      if (process.platform === "win32") child.kill();
+      else process.kill(-child.pid, "SIGKILL");
+    } catch {
+      // The whole group is already gone.
+    }
     await exited;
   }
+  child?.stderr?.destroy();
   if (profile) await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
