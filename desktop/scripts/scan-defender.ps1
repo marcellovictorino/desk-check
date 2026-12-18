@@ -55,6 +55,10 @@ try {
 # The scan counts as clean only where Defender is shown to read the folder: the runner image excludes
 # whole drives, and a path Defender was told to skip also prints "found no threats". On the CI runner the
 # folder must hold no exclusion and must detect a runtime-built EICAR test file (never stored in the repository).
+try {
+  $engine = Get-MpComputerStatus -ErrorAction Stop
+  Write-Host "Defender engine after the settings change: AMRunningMode=$($engine.AMRunningMode); AntivirusEnabled=$($engine.AntivirusEnabled); AMServiceEnabled=$($engine.AMServiceEnabled); RealTimeProtectionEnabled=$($engine.RealTimeProtectionEnabled)"
+} catch { Write-Host "Could not read the Defender engine status: $($_.Exception.Message)" }
 $copyFolder = Join-Path $work 'installer'
 New-Item -ItemType Directory -Force -Path $copyFolder | Out-Null
 $copy = Join-Path $copyFolder $installer[0].Name
@@ -72,15 +76,21 @@ function Test-DefenderReads([string]$folder) {
     if ($now.DisableArchiveScanning) { return $false }
   } catch { return $false }
   $canary = Join-Path $folder $canaryName
-  $since = Get-Date
-  try {
-    [IO.File]::WriteAllText($canary, ('X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'))
-    $out = (& $scanner -Scan -ScanType 3 -File $canary 2>&1 | Out-String)
-    $seen = @(Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object {
-        $_.InitialDetectionTime -ge $since -and ($_.Resources | Where-Object { $_ -like "*$canaryName*" })
-      })
-    return ($seen.Count -gt 0 -or $out -match 'found [1-9]\d* threat')
-  } catch { return $false } finally { Remove-Item $canary -Force -ErrorAction SilentlyContinue }
+  # A settings change may take a while to reach the engine, so retry the test file after a pause.
+  for ($try = 1; $try -le 3; $try++) {
+    $since = Get-Date
+    try {
+      [IO.File]::WriteAllText($canary, ('X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'))
+      $out = (& $scanner -Scan -ScanType 3 -File $canary 2>&1 | Out-String)
+      Write-Host "Test file scan in $folder, try ${try}: exit $LASTEXITCODE; $($out.Trim())"
+      $seen = @(Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object {
+          $_.InitialDetectionTime -ge $since -and ($_.Resources | Where-Object { $_ -like "*$canaryName*" })
+        })
+      if ($seen.Count -gt 0 -or $out -match 'found [1-9]\d* threat') { return $true }
+    } catch { Write-Host "Test file scan failed: $($_.Exception.Message)" } finally { Remove-Item $canary -Force -ErrorAction SilentlyContinue }
+    if ($try -lt 3) { Start-Sleep -Seconds 30 }
+  }
+  return $false
 }
 $targets = @(
   @{ Path = $copyFolder; Scan = $copy; Label = "$($installer[0].Name) (a copy on $($env:SystemDrive) with SHA-256 $publishedHash)" },
