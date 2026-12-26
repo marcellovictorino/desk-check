@@ -2,7 +2,7 @@
 # Fails when a test stand-in (a stub or recorder for a command such as open, gh, brew or a scanner)
 # loses argument boundaries, so a test would pass while the real command gets split or joined
 # arguments. Three shapes are refused in test shell scripts:
-#   flatten-record  "$*" written to a file or tee: `echo "$*" >> log`, `printf '%s\n' "$*" >> log`
+#   flatten-record  "$*" (or echo "$@") written to a file or tee: `echo "$*" >> log`, `printf '%s\n' "$*" >> log`
 #   flatten-match   "$*" matched: `case "$*" in`, `[ "$*" = ... ]`, `[[ "$*" == ... ]]`
 #   no-call-end     "$@" appended to a file with nothing marking where one call ends
 # Stubs written through heredocs or printf strings are read too (\$* and \"\$@\" count).
@@ -35,8 +35,12 @@ awk -v q="'" '
   r = n; gsub(/[0-9]*>&[0-9-]+/, "", r); gsub(/[0-9]*>+[ ]*\/dev\/null/, "", r)
   tofile = (r ~ />/ || r ~ /\|[ ]*tee([ ]|$)/)
   why = ""
+  # echo joins its arguments with spaces, exactly as "$*" does.
+  echoat = (n ~ /(^|[;{|&( \t])echo[ \t]+[^;|&]*\$(@|\{@\})/)
   if (hasstar && tofile)
     why = "flatten-record: \"$*\" joins the arguments into one string before it is recorded"
+  else if (echoat && tofile)
+    why = "flatten-record: echo joins the arguments of \"$@\" into one string before it is recorded"
   else if (n ~ /case[ \t]+"?\$(\*|\{\*\})"?[ \t]+in/ || n ~ /\[\[?[ \t]*"\$(\*|\{\*\})"[ \t]*(=|==|!=)[ \t]/)
     why = "flatten-match: matching \"$*\" accepts the same text however it was split into arguments"
   else if (n ~ /"\$@"/ && r ~ />>/ && n !~ /\$#/ && n !~ /done[ \t]*;[ \t]*(echo|printf)/ && n !~ /"\$@"[ \t]+"[^"]+"/ && n !~ /"\$@"[ \t]*;[ \t]*(echo|printf)/)
