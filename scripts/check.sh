@@ -1,6 +1,6 @@
 #!/bin/sh
 # The one gate for Desk Check: lint, unit tests, release-policy tests, a real app build, and the
-# permission and command checks on that build. People run it before a pull request and CI runs
+# permission and command checks on that build, and the test stand-in argument check. People run it before a pull request and CI runs
 # the same file, so a pass here means a pass there.
 #
 # Usage: scripts/check.sh      (from any folder; needs macOS with Xcode or its command line tools)
@@ -58,6 +58,8 @@ formula_style() {
 }
 
 step "formula style (brew style)" formula_style
+step "test stand-ins keep arguments apart (scripts/check-test-stubs.sh)" sh scripts/check-test-stubs.sh
+step "stand-in check (scripts/test-check-test-stubs.sh)" sh scripts/test-check-test-stubs.sh
 step "swift test" swift_test
 step "release policy (scripts/test-next-version.sh)" sh scripts/test-next-version.sh
 step "build the app ($version)" scripts/build-app.sh "$version" "$tmp"
