@@ -41,7 +41,7 @@ awk -v q="'" '
     why = "flatten-record: \"$*\" joins the arguments into one string before it is recorded"
   else if (echoat && tofile)
     why = "flatten-record: echo joins the arguments of \"$@\" into one string before it is recorded"
-  else if (n ~ /case[ \t]+"?\$(\*|\{\*\})"?[ \t]+in/ || n ~ /\[\[?[ \t]*"\$(\*|\{\*\})"[ \t]*(=|==|!=)[ \t]/)
+  else if (n ~ /case[ \t]+"?\$(\*|\{\*\})"?[ \t]+in/ || n ~ /\[\[?[ \t]*"?\$(\*|\{\*\})"?[ \t]*(=|==|!=)[ \t]/)
     why = "flatten-match: matching \"$*\" accepts the same text however it was split into arguments"
   else if (n ~ /"\$@"/ && r ~ />>/ && n !~ /\$#/ && n !~ /done[ \t]*;[ \t]*(echo|printf)/ && n !~ /"\$@"[ \t]+"[^"]+"/ && n !~ /"\$@"[ \t]*;[ \t]*(echo|printf)/)
     why = "no-call-end: arguments are appended with no end-of-call marker, so two calls read as one"

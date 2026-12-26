@@ -11,3 +11,5 @@ case "$*" in
 cat > "$w/bin/gh" <<STUB
 printf '%s\n' \"\$@\" >> "$w/gh.log"
 STUB
+[ $* = "a b" ] && exit
+[[ ${*} == "a b" ]] && exit

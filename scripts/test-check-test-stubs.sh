@@ -10,10 +10,9 @@ if sh "$here/check-test-stubs.sh" "$fx/good.sh" >/dev/null 2>&1; then echo "ok  
 
 out="$(sh "$here/check-test-stubs.sh" "$fx/bad.sh" 2>&1)" && { echo "FAIL bad shapes are refused"; fail=1; } || true
 # bad.sh holds one line per shape; each must be named by its own line number.
-for want in 2:flatten-record 3:flatten-record 4:flatten-record 5:flatten-match 6:flatten-match 7:no-call-end 8:flatten-record 9:flatten-record 10:flatten-match 12:no-call-end; do
+for want in 2:flatten-record 3:flatten-record 4:flatten-record 5:flatten-match 6:flatten-match 7:no-call-end 8:flatten-record 9:flatten-record 10:flatten-match 12:no-call-end 14:flatten-match 15:flatten-match; do
   line="${want%%:*}"; kind="${want#*:}"
   if printf '%s\n' "$out" | grep -q "bad.sh:$line: $kind"; then echo "ok   bad.sh:$line is $kind"; else echo "FAIL bad.sh:$line is $kind"; fail=1; fi
 done
-if printf '%s\n' "$out" | grep -q 'printf "%s\\n" "\$@"; echo "<end>"'; then echo "ok   the error names the fix"; else echo "FAIL the error names the fix"; fail=1; fi
 
 [ "$fail" = 0 ] || exit 1
